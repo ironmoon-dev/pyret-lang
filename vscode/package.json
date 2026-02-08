@@ -175,5 +175,7 @@
 		"webpack-cli": "^6.0.1",
 		"yo": "^5.1.0"
 	},
-	"dependencies": {}
+	"dependencies": {
+		"vscode-languageclient": "^9.0.1"
+	}
 }
