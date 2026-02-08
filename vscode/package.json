@@ -142,7 +142,14 @@
 						"A version of the compiler implemented in TypeScript. No special features, just loads and runs faster. Currently an experiment."
 					],
 					"description": "Which compiler implementation to use"
-				}
+				},
+        "pyret.trace.server": {
+          "type": "string",
+          "enum": ["off", "messages", "verbose"],
+          "default": "verbose",
+          "scope": "resource",
+          "description": "Traces logs of the communication between VS Code and the language server."
+        }
 			}
 		}
 	},
