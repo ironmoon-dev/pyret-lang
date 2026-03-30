@@ -2981,7 +2981,8 @@ default-compile-options = {
   deps-file: "build/bundled-node-deps.js",
   standalone-file: "src/js/base/handalone.js",
   url-file-mode: all-remote,
-  pause-schedule: none
+  pause-schedule: none,
+  lsp: false
 }
 
 fun make-default-compile-options(this-pyret-dir):
