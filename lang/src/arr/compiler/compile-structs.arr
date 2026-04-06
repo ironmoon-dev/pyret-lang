@@ -2982,7 +2982,7 @@ default-compile-options = {
   standalone-file: "src/js/base/handalone.js",
   url-file-mode: all-remote,
   pause-schedule: none,
-  lsp: false,
+  query: false,
   cache-manager: {
     method set-surface-ast(self, _, _): nothing end,
     method get-surface-ast(self, _): none end,
