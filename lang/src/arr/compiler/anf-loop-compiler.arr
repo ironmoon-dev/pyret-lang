@@ -701,7 +701,7 @@ fun compile-fun-body(l :: Loc, step :: A.Name, fun-name :: A.Name, compiler, arg
         j-expr(j-assign(local-compiler.cur-ans, j-dot(j-id(first-arg), "ans"))),
         j-expr(j-assign(elided-frames, j-dot(j-id(first-arg), "elidedFrames")))
       ] +
-      for CL.map_list_n(i from 0, arg from args):
+      for CL.map_list_n(i from 0, arg from if no-real-args: empty else: args end):
         j-expr(j-assign(js-id-of(arg.id), j-bracket(j-dot(j-id(first-arg), "args"), j-num(i))))
       end +
       for CL.map_list_n(i from 0, v from vars):
