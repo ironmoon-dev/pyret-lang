@@ -10,6 +10,7 @@ import pathlib as P
 import file("concat-lists.arr") as CL
 import file("type-structs.arr") as T
 import file("js-ast.arr") as J
+import file("name-index.arr") as NI
 
 clist = CL.clist
 
@@ -130,7 +131,10 @@ data ModuleBind:
 end
 
 data ScopeResolution:
-  | resolved-scope(ast :: A.Program, errors :: List<CompileError>)
+  | resolved-scope(
+      ast :: A.Program,
+      errors :: List<CompileError>,
+      contract-names :: SD.StringDict<A.Loc>)
 end
 
 data ComputedEnvironment:
@@ -149,7 +153,8 @@ data NameResolution:
   | resolved-names(
       ast :: A.Program,
       errors :: List<CompileError>,
-      env :: ComputedEnvironment
+      env :: ComputedEnvironment,
+      name-index :: NI.NameIndex
      )
 end
 
