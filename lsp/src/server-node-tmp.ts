@@ -4,6 +4,7 @@ import {
   Diagnostic,
   DiagnosticSeverity,
   DocumentDiagnosticReportKind,
+  Position,
   ServerCapabilities,
   SymbolInformation,
   SymbolKind,
@@ -234,6 +235,14 @@ function pyretLocToRange(
   };
 }
 
+/**
+ * Convert an LSP position to a Pyret query position: Pyret lines are 1-based,
+ * and its columns are 0-based like LSP characters.
+ */
+function lspPositionToPyret(position: Position): { line: number; col: number } {
+  return { line: position.line + 1, col: position.character };
+}
+
 // #region Query response types & parsers
 
 interface JumpToDefResult {
@@ -314,7 +323,7 @@ function sendCheckRequest(
 
 // #region LSP request handlers
 // TODO: there is a lot of redundancy here, we should probably develop better
-// abstractions here! especially for the off-by-one location issues (hacked in rn)
+// abstractions here!
 
 connection.onDocumentSymbol(async (params) => {
   const portFile = getSocketPath();
@@ -367,10 +376,6 @@ connection.onDefinition(async (params) => {
     return null;
   }
 
-  // LSP positions are 0-indexed; Pyret srclocs are 1-indexed
-  // TODO: fix these awful off-by-one errors!
-  const line = params.position.line + 1;
-  const col = params.position.character + 1;
   const filePath = uriToFilePath(params.textDocument.uri);
 
   try {
@@ -378,7 +383,7 @@ connection.onDefinition(async (params) => {
       portFile,
       "jump-to-def",
       filePath,
-      { line, col },
+      lspPositionToPyret(params.position),
       parseJumpToDef,
     );
     if (!result) return null;
@@ -410,8 +415,6 @@ connection.onHover(async (params) => {
     return null;
   }
 
-  const line = params.position.line + 1;
-  const col = params.position.character + 1;
   const filePath = uriToFilePath(params.textDocument.uri);
 
   try {
@@ -419,7 +422,7 @@ connection.onHover(async (params) => {
       portFile,
       "hover",
       filePath,
-      { line, col },
+      lspPositionToPyret(params.position),
       parseHover,
     );
     if (!result) return null;
