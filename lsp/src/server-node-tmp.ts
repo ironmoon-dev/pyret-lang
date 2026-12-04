@@ -4,6 +4,7 @@ import {
   Diagnostic,
   DiagnosticSeverity,
   DocumentDiagnosticReportKind,
+  Location,
   Position,
   ServerCapabilities,
   SymbolInformation,
@@ -115,6 +116,7 @@ connection.onInitialize(async (_params) => {
     textDocumentSync: TextDocumentSyncKind.Incremental,
     definitionProvider: true,
     hoverProvider: true,
+    referencesProvider: true,
     documentSymbolProvider: true,
     diagnosticProvider: {
       interFileDependencies: false,
@@ -448,6 +450,50 @@ connection.onHover(async (params) => {
     };
   } catch (err) {
     connection.console.error(`hover error: ${err}`);
+    return null;
+  }
+});
+
+interface PyretLocation {
+  uri: string;
+  "start-line": number;
+  "start-column": number;
+  "end-line": number;
+  "end-column": number;
+}
+
+function parseReferences(msg: any): Location[] | null {
+  if (msg.type === "find-all-references-success") {
+    return (msg.locations as PyretLocation[]).map((loc) => ({
+      uri: loc.uri,
+      range: pyretLocToRange(
+        loc["start-line"],
+        loc["start-column"],
+        loc["end-line"],
+        loc["end-column"],
+      ),
+    }));
+  }
+  return null;
+}
+
+connection.onReferences(async (params) => {
+  const portFile = getSocketPath();
+  if (!fs.existsSync(portFile)) {
+    connection.console.error("Pyret server not running, cannot find references");
+    return null;
+  }
+
+  try {
+    return await sendQueryRequest(
+      portFile,
+      "find-all-references",
+      uriToFilePath(params.textDocument.uri),
+      lspPositionToPyret(params.position),
+      parseReferences,
+    );
+  } catch (err) {
+    connection.console.error(`find-all-references error: ${err}`);
     return null;
   }
 });

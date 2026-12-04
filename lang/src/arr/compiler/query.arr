@@ -51,6 +51,12 @@ fun hover(cache-manager, uri :: String, line :: Number, col :: Number) -> E.Eith
   end)
 end
 
+fun references(cache-manager, uri :: String, line :: Number, col :: Number) -> E.Either<String, List<S.Srcloc>>:
+  at-name(cache-manager, uri, line, col, lam(named-result, atom):
+    E.right(named-result.name-index.sites-of(atom))
+  end)
+end
+
 fun document-symbols(cache-manager, uri :: String)
   -> E.Either<String, List<{String; String; S.Srcloc}>>:
   cases(Option) cache-manager.get-named-result(uri):
