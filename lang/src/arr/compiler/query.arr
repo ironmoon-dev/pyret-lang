@@ -9,146 +9,46 @@ import srcloc as S
 import error-display as ED
 import ast as A
 import render-error-display as RED
-import file("ast-util.arr") as AU
 import file("compile-structs.arr") as CS
 
-fun find-name-key-by-srcloc(resolved :: A.Program, target :: A.Loc, expected-name :: String) -> Option<String> block:
-  doc: ```
-       Find the key of the post-resolution Name at target, the exact srcloc of
-       an identifier in the surface AST. Resolved atoms/globals carry no
-       srclocs, so we track the innermost enclosing node's loc during the
-       traversal and take the name whose enclosing loc most tightly contains
-       target. The enclosing loc is often wider than the name itself (e.g. a
-       bind's loc spans `x :: Number`), and several names can share one
-       enclosing node (e.g. `newtype Foo as FooT`, type parameters), so
-       candidates must also match the identifier text the user selected.
-       ```
-  var best-key = none
-  var best-span = 0
-  fun consider(name :: A.Name, enclosing :: A.Loc) -> Boolean block:
-    when enclosing.same-file(target) and enclosing.contains(target) and (name.toname() == expected-name):
-      span = enclosing.end-char - enclosing.start-char
-      when is-none(best-key) or (span < best-span) block:
-        best-key := some(name.key())
-        best-span := span
+fun at-name<a>(cache-manager, uri :: String, line :: Number, col :: Number,
+    answer :: (CS.NameResolution, A.Name -> E.Either<String, a>)) -> E.Either<String, a>:
+  cases(Option) cache-manager.get-named-result(uri):
+    | none => E.left("Resolved AST not available")
+    | some(named-result) =>
+      cases(Option) named-result.name-index.atom-at(line, col):
+        | none => E.left("Did not select a name")
+        | some(atom) => answer(named-result, atom)
       end
-    end
-    true
   end
-  visitor = A.loc-tracking-iter-visitor.{
-    method s-name(self, l, s): consider(A.s-name(l, s), l) end,
-    method s-underscore(self, l): consider(A.s-underscore(l), l) end,
-    method s-global(self, s): consider(A.s-global(s), self.enclosing-loc()) end,
-    method s-type-global(self, s): consider(A.s-type-global(s), self.enclosing-loc()) end,
-    method s-module-global(self, s): consider(A.s-module-global(s), self.enclosing-loc()) end,
-    method s-atom(self, base, serial): consider(A.s-atom(base, serial), self.enclosing-loc()) end
-  }
-  resolved.visit(visitor)
-  best-key
-end
-
-fun find-name-at(prog :: A.Program, line :: Number, col :: Number) -> Option<A.Name> block:
-  doc: ```
-       returns either an s-name or an a-name, depending on if the
-       line/col correspond to a value or type identifier
-       ```
-
-  fun line-col-in-span(sl, sc, el, ec) -> Boolean:
-    (sl <= line) and (line <= el) and (sc <= col) and (col <= ec)
-  end
-
-  var result-name = none
-  visitor = A.default-iter-visitor.{
-    method s-name(self, l, s):
-      cases (A.Loc) l:
-        | builtin(_) => true
-        | srcloc(_, sl, sc, _, el, ec, _) =>
-          if line-col-in-span(sl, sc, el, ec) block:
-            result-name := some(A.s-name(l, s))
-            false
-          else:
-            true
-          end
-      end
-    end,
-    method a-name(self, l, id):
-      cases (A.Loc) l:
-        | builtin(_) => true
-        | srcloc(_, sl, sc, _, el, ec, _) =>
-          if line-col-in-span(sl, sc, el, ec) block:
-            result-name := some(A.a-name(l, id))
-            false
-          else:
-            true
-          end
-      end
-    end
-  }
-
-  prog.visit(visitor)
-  result-name
 end
 
 fun jump-to-def(cache-manager, uri :: String, line :: Number, col :: Number) -> E.Either<String, {String; S.Srcloc}>:
-  cases(Option) cache-manager.get-surface-ast(uri):
-    | none => E.left("AST not available")
-    | some(ast) =>
-      cases(Option) cache-manager.get-named-result(uri):
-        | none => E.left("Resolved AST not available")
-        | some(named-result) =>
-          cases(Option) find-name-at(ast, line, col):
-            | none => E.left("Did not select a name")
-            | some(name) =>
-              expected = if A.is-s-name(name): name.toname() else: name.id.toname() end
-              cases(Option) find-name-key-by-srcloc(named-result.ast, name.l, expected):
-                | none => E.left("Post-resolution name not found")
-                | some(key) =>
-                  {qual; bindings} = if A.is-s-name(name):
-                    {"value"; named-result.env.bindings}
-                  else:
-                    {"type"; named-result.env.type-bindings}
-                  end
-                  cases(Option) bindings.get-now(key):
-                    | none => E.left("No " + qual + " identifier binding found")
-                    | some(vb) =>
-                      loc = vb.origin.definition-bind-site
-                      if S.is-srcloc(loc):
-                        E.right({vb.origin.uri-of-definition; loc})
-                      else:
-                        E.left("Definition is a builtin with no source location")
-                      end
-                  end
-              end
-          end
-      end
-  end
+  at-name(cache-manager, uri, line, col, lam(named-result, atom):
+    env = named-result.env
+    origin = cases(Option) env.bindings.get-now(atom.key()):
+      | some(vb) => some(vb.origin)
+      | none => env.type-bindings.get-now(atom.key()).and-then(_.origin)
+    end
+    cases(Option) origin:
+      | none => E.left("No binding found for " + atom.toname())
+      | some(o) =>
+        if S.is-srcloc(o.definition-bind-site): E.right({o.uri-of-definition; o.definition-bind-site})
+        else: E.left("Definition is a builtin with no source location")
+        end
+    end
+  end)
 end
 
-# this is a lot like jump-to-def
 type HoverResult = { name :: String, docstring :: String, ann :: A.Ann }
 
 fun hover(cache-manager, uri :: String, line :: Number, col :: Number) -> E.Either<String, HoverResult>:
-  cases(Option) cache-manager.get-surface-ast(uri):
-    | none => E.left("AST not available")
-    | some(ast) =>
-      cases(Option) cache-manager.get-named-result(uri):
-        | none => E.left("Resolved AST not available")
-        | some(named-result) =>
-          cases(Option) find-name-at(ast, line, col):
-            | none => E.left("Did not select a name")
-            | some(name) =>
-              expected = if A.is-s-name(name): name.toname() else: name.id.toname() end
-              cases(Option) find-name-key-by-srcloc(named-result.ast, name.l, expected):
-                | none => E.left("Post-resolution name not found")
-                | some(key) =>
-                  cases(Option) named-result.env.bindings.get-now(key):
-                    | none => E.left("No value identifier binding found")
-                    | some(vb) => E.right({ name: name.toname(), docstring: vb.doc, ann: vb.ann })
-                  end
-              end
-          end
-      end
-  end
+  at-name(cache-manager, uri, line, col, lam(named-result, atom):
+    cases(Option) named-result.env.bindings.get-now(atom.key()):
+      | none => E.left("No value identifier binding found")
+      | some(vb) => E.right({ name: atom.toname(), docstring: vb.doc, ann: vb.ann })
+    end
+  end)
 end
 
 fun document-symbols(cache-manager, uri :: String)
