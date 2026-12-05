@@ -5,7 +5,11 @@ import {
   DiagnosticSeverity,
   DocumentDiagnosticReportKind,
   Location,
+  LSPErrorCodes,
   Position,
+  ResponseError,
+  TextEdit,
+  WorkspaceEdit,
   ServerCapabilities,
   SymbolInformation,
   SymbolKind,
@@ -117,6 +121,7 @@ connection.onInitialize(async (_params) => {
     definitionProvider: true,
     hoverProvider: true,
     referencesProvider: true,
+    renameProvider: true,
     documentSymbolProvider: true,
     diagnosticProvider: {
       interFileDependencies: false,
@@ -247,24 +252,27 @@ function lspPositionToPyret(position: Position): { line: number; col: number } {
 
 // #region Query response types & parsers
 
-interface JumpToDefResult {
+interface PyretLocation {
   uri: string;
-  range: { start: { line: number; character: number }; end: { line: number; character: number } };
+  "start-line": number;
+  "start-column": number;
+  "end-line": number;
+  "end-column": number;
 }
 
-function parseJumpToDef(msg: any): JumpToDefResult | null {
-  if (msg.type === "jump-to-def-success") {
-    return {
-      uri: msg.uri,
-      range: pyretLocToRange(
-        msg["start-line"],
-        msg["start-column"],
-        msg["end-line"],
-        msg["end-column"],
-      ),
-    };
-  }
-  return null;
+function parseLocations(successType: string): (msg: any) => Location[] | null {
+  return (msg) =>
+    msg.type === successType
+      ? (msg.locations as PyretLocation[]).map((loc) => ({
+          uri: loc.uri,
+          range: pyretLocToRange(
+            loc["start-line"],
+            loc["start-column"],
+            loc["end-line"],
+            loc["end-column"],
+          ),
+        }))
+      : null;
 }
 
 interface DocumentSymbolItem {
@@ -386,7 +394,7 @@ connection.onDefinition(async (params) => {
       "jump-to-def",
       filePath,
       lspPositionToPyret(params.position),
-      parseJumpToDef,
+      parseLocations("jump-to-def-success"),
     );
     if (!result) return null;
 
@@ -454,29 +462,6 @@ connection.onHover(async (params) => {
   }
 });
 
-interface PyretLocation {
-  uri: string;
-  "start-line": number;
-  "start-column": number;
-  "end-line": number;
-  "end-column": number;
-}
-
-function parseReferences(msg: any): Location[] | null {
-  if (msg.type === "find-all-references-success") {
-    return (msg.locations as PyretLocation[]).map((loc) => ({
-      uri: loc.uri,
-      range: pyretLocToRange(
-        loc["start-line"],
-        loc["start-column"],
-        loc["end-line"],
-        loc["end-column"],
-      ),
-    }));
-  }
-  return null;
-}
-
 connection.onReferences(async (params) => {
   const portFile = getSocketPath();
   if (!fs.existsSync(portFile)) {
@@ -490,7 +475,7 @@ connection.onReferences(async (params) => {
       "find-all-references",
       uriToFilePath(params.textDocument.uri),
       lspPositionToPyret(params.position),
-      parseReferences,
+      parseLocations("find-all-references-success"),
     );
   } catch (err) {
     connection.console.error(`find-all-references error: ${err}`);
@@ -499,6 +484,47 @@ connection.onReferences(async (params) => {
 });
 
 const documents = new TextDocuments(TextDocument);
+
+interface RenameSites {
+  name: string;
+  locations: Location[];
+}
+
+function parseRename(msg: any): RenameSites | ResponseError | null {
+  if (msg.type === "rename-success") {
+    return { name: msg.name, locations: parseLocations("rename-success")(msg) ?? [] };
+  }
+  return msg.type === "rename-failure" ? new ResponseError(LSPErrorCodes.RequestFailed, msg.reason) : null;
+}
+
+// Every site of the name is edited, so each must be the name as written: a generated name such as is-circle has
+// no text of its own to replace.
+connection.onRenameRequest(async (params): Promise<WorkspaceEdit | ResponseError | null> => {
+  const portFile = getSocketPath();
+  const doc = documents.get(params.textDocument.uri);
+  if (!fs.existsSync(portFile) || !doc) {
+    return null;
+  }
+  const found = await sendQueryRequest(
+    portFile,
+    "rename",
+    uriToFilePath(params.textDocument.uri),
+    lspPositionToPyret(params.position),
+    parseRename,
+  );
+  if (found === null || found instanceof ResponseError) {
+    return found;
+  }
+  const unwritten = found.locations.filter(
+    (loc) => loc.uri !== doc.uri || doc.getText(loc.range) !== found.name,
+  );
+  if (unwritten.length > 0) {
+    return new ResponseError(LSPErrorCodes.RequestFailed, `${found.name} is not written as a name at every site, so it can't be renamed`);
+  }
+  return {
+    changes: { [doc.uri]: found.locations.map((loc) => TextEdit.replace(loc.range, params.newName)) },
+  };
+});
 
 // Track the document version at last save per URI. VS Code triggers
 // textDocument/diagnostic on didChange (before auto-save writes to disk), so

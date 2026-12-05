@@ -154,6 +154,18 @@ fun send-check-result(diagnostics, send-message):
   send-message(J.j-obj(d).serialize())
 end
 
+fun locations-json(locs :: List<SL.Srcloc>) -> J.JSON:
+  J.j-arr(for map(l from locs):
+    J.j-obj([SD.string-dict:
+      "uri", J.j-str(l.source),
+      "start-line", J.j-num(l.start-line),
+      "start-column", J.j-num(l.start-column),
+      "end-line", J.j-num(l.end-line),
+      "end-column", J.j-num(l.end-column)
+    ])
+  end)
+end
+
 fun on-query(pyret-dir, cache-manager, query, compile-opts, query-opts, send-message):
   shadow compile-opts = handle-compile-opts(pyret-dir, compile-opts, send-message)
   shadow query-opts = J.read-json(query-opts).native()
@@ -175,6 +187,10 @@ fun on-query(pyret-dir, cache-manager, query, compile-opts, query-opts, send-mes
         line = query-opts.get-value("line")
         col = query-opts.get-value("col")
         Q.references(cache-manager, base-uri, line, col)
+      | query == "rename" then:
+        line = query-opts.get-value("line")
+        col = query-opts.get-value("col")
+        Q.rename-sites(cache-manager, base-uri, line, col)
       | query == "document-symbols" then:
         Q.document-symbols(cache-manager, base-uri)
       | query == "check" then:
@@ -215,15 +231,10 @@ fun on-query(pyret-dir, cache-manager, query, compile-opts, query-opts, send-mes
               err("jump-to-def: no result (errors: " + error-str + ")\n")
               d = [SD.string-dict: "type", J.j-str("jump-to-def-failure")]
               send-message(J.j-obj(d).serialize())
-            | right(loc-info) =>
-              srcloc = loc-info.{1}
+            | right(locs) =>
               d = [SD.string-dict:
                 "type", J.j-str("jump-to-def-success"),
-                "uri", J.j-str(loc-info.{0}),
-                "start-line", J.j-num(srcloc.start-line),
-                "start-column", J.j-num(srcloc.start-column),
-                "end-line", J.j-num(srcloc.end-line),
-                "end-column", J.j-num(srcloc.end-column)
+                "locations", locations-json(locs)
               ]
               send-message(J.j-obj(d).serialize())
           end
@@ -254,18 +265,24 @@ fun on-query(pyret-dir, cache-manager, query, compile-opts, query-opts, send-mes
               d = [SD.string-dict: "type", J.j-str("find-all-references-failure")]
               send-message(J.j-obj(d).serialize())
             | right(locs) =>
-              locations = for map(l from locs):
-                J.j-obj([SD.string-dict:
-                  "uri", J.j-str(l.source),
-                  "start-line", J.j-num(l.start-line),
-                  "start-column", J.j-num(l.start-column),
-                  "end-line", J.j-num(l.end-line),
-                  "end-column", J.j-num(l.end-column)
-                ])
-              end
               d = [SD.string-dict:
                 "type", J.j-str("find-all-references-success"),
-                "locations", J.j-arr(locations)
+                "locations", locations-json(locs)
+              ]
+              send-message(J.j-obj(d).serialize())
+          end
+        | query == "rename" then:
+          cases(E.Either) info-result block:
+            | left(error-str) =>
+              err("rename: " + error-str + "\n")
+              d = [SD.string-dict: "type", J.j-str("rename-failure"), "reason", J.j-str(error-str)]
+              send-message(J.j-obj(d).serialize())
+            | right(found) =>
+              {name; locs} = found
+              d = [SD.string-dict:
+                "type", J.j-str("rename-success"),
+                "name", J.j-str(name),
+                "locations", locations-json(locs)
               ]
               send-message(J.j-obj(d).serialize())
           end

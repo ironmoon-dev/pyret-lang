@@ -9,6 +9,7 @@ import srcloc as S
 import error-display as ED
 import ast as A
 import render-error-display as RED
+import lists as L
 import file("compile-structs.arr") as CS
 
 fun at-name<a>(cache-manager, uri :: String, line :: Number, col :: Number,
@@ -23,21 +24,32 @@ fun at-name<a>(cache-manager, uri :: String, line :: Number, col :: Number,
   end
 end
 
-fun jump-to-def(cache-manager, uri :: String, line :: Number, col :: Number) -> E.Either<String, {String; S.Srcloc}>:
+fun jump-to-def(cache-manager, uri :: String, line :: Number, col :: Number) -> E.Either<String, List<S.Srcloc>>:
+  doc: ```
+       Every binding site of the name under the cursor: a contracted function's
+       contract name and its own name. A name bound in another module has the
+       one site its binding records.
+       ```
   at-name(cache-manager, uri, line, col, lam(named-result, atom):
-    env = named-result.env
-    origin = cases(Option) env.bindings.get-now(atom.key()):
-      | some(vb) => some(vb.origin)
-      | none => env.type-bindings.get-now(atom.key()).and-then(_.origin)
-    end
-    cases(Option) origin:
-      | none => E.left("No binding found for " + atom.toname())
-      | some(o) =>
-        if S.is-srcloc(o.definition-bind-site): E.right({o.uri-of-definition; o.definition-bind-site})
-        else: E.left("Definition is a builtin with no source location")
-        end
+    cases(Option) named-result.name-index.definitions.get(atom.key()):
+      | some(locs) => E.right(locs)
+      | none => origin-site(named-result.env, atom)
     end
   end)
+end
+
+fun origin-site(env, atom :: A.Name) -> E.Either<String, List<S.Srcloc>>:
+  origin = cases(Option) env.bindings.get-now(atom.key()):
+    | some(vb) => some(vb.origin)
+    | none => env.type-bindings.get-now(atom.key()).and-then(_.origin)
+  end
+  cases(Option) origin:
+    | none => E.left("No binding found for " + atom.toname())
+    | some(o) =>
+      if S.is-srcloc(o.definition-bind-site): E.right([list: o.definition-bind-site])
+      else: E.left("Definition is a builtin with no source location")
+      end
+  end
 end
 
 type HoverResult = { name :: String, docstring :: String, ann :: A.Ann }
@@ -54,6 +66,18 @@ end
 fun references(cache-manager, uri :: String, line :: Number, col :: Number) -> E.Either<String, List<S.Srcloc>>:
   at-name(cache-manager, uri, line, col, lam(named-result, atom):
     E.right(named-result.name-index.sites-of(atom))
+  end)
+end
+
+fun rename-sites(cache-manager, uri :: String, line :: Number, col :: Number)
+  -> E.Either<String, {String; List<S.Srcloc>}>:
+  doc: "The name under the cursor and every site of it: its binders and its uses, all in this module."
+  at-name(cache-manager, uri, line, col, lam(named-result, atom):
+    index = named-result.name-index
+    cases(Option) index.definitions.get(atom.key()):
+      | none => E.left(atom.toname() + " is defined in another module")
+      | some(binders) => E.right({atom.toname(); L.distinct(binders + index.sites-of(atom))})
+    end
   end)
 end
 
