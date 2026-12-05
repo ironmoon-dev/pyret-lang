@@ -38,3 +38,7 @@ area(square(2))
 #    ^^^^^^ definition -> @square
 circle(1)
 # <- references -> @circle @self
+is-circle(square(1))
+# <- definition -> @circle
+# <- references -> @self
+# <- rename newName=is-round -> refused

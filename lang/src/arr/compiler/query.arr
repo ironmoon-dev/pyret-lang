@@ -11,15 +11,17 @@ import ast as A
 import render-error-display as RED
 import lists as L
 import file("compile-structs.arr") as CS
+import file("name-index.arr") as NI
 
 fun at-name<a>(cache-manager, uri :: String, point :: S.Srcloc,
-    answer :: (CS.NameResolution, A.Name -> E.Either<String, a>)) -> E.Either<String, a>:
+    answer :: (CS.NameResolution, NI.NameIndex, A.Name -> E.Either<String, a>)) -> E.Either<String, a>:
   cases(Option) cache-manager.get-named-result(uri):
     | none => E.left("Resolved AST not available")
     | some(named-result) =>
-      cases(Option) named-result.name-index.atom-at(point):
+      index = NI.make-name-index(named-result.name-sites)
+      cases(Option) index.atom-at(point):
         | none => E.left("Did not select a name")
-        | some(atom) => answer(named-result, atom)
+        | some(atom) => answer(named-result, index, atom)
       end
   end
 end
@@ -30,8 +32,8 @@ fun jump-to-def(cache-manager, uri :: String, point :: S.Srcloc) -> E.Either<Str
        contract name and its own name. A name bound in another module has the
        one site its binding records.
        ```
-  at-name(cache-manager, uri, point, lam(named-result, atom):
-    cases(Option) named-result.name-index.definitions.get(atom.key()):
+  at-name(cache-manager, uri, point, lam(named-result, index, atom):
+    cases(Option) index.definitions.get(atom.key()):
       | some(locs) => E.right(locs)
       | none => origin-site(named-result.env, atom)
     end
@@ -55,7 +57,7 @@ end
 type HoverResult = { name :: String, docstring :: String, ann :: A.Ann }
 
 fun hover(cache-manager, uri :: String, point :: S.Srcloc) -> E.Either<String, HoverResult>:
-  at-name(cache-manager, uri, point, lam(named-result, atom):
+  at-name(cache-manager, uri, point, lam(named-result, _, atom):
     cases(Option) named-result.env.bindings.get-now(atom.key()):
       | none => E.left("No value identifier binding found")
       | some(vb) => E.right({ name: atom.toname(), docstring: vb.doc, ann: vb.ann })
@@ -64,19 +66,21 @@ fun hover(cache-manager, uri :: String, point :: S.Srcloc) -> E.Either<String, H
 end
 
 fun references(cache-manager, uri :: String, point :: S.Srcloc) -> E.Either<String, List<S.Srcloc>>:
-  at-name(cache-manager, uri, point, lam(named-result, atom):
-    E.right(named-result.name-index.sites-of(atom))
+  at-name(cache-manager, uri, point, lam(_, index, atom):
+    E.right(index.sites-of(atom))
   end)
 end
 
 fun rename-sites(cache-manager, uri :: String, point :: S.Srcloc)
   -> E.Either<String, {String; List<S.Srcloc>}>:
   doc: "The name under the cursor and every site of it: its binders and its uses, all in this module."
-  at-name(cache-manager, uri, point, lam(named-result, atom):
-    index = named-result.name-index
+  at-name(cache-manager, uri, point, lam(_, index, atom):
     cases(Option) index.definitions.get(atom.key()):
       | none => E.left(atom.toname() + " is defined in another module")
-      | some(binders) => E.right({atom.toname(); L.distinct(binders + index.sites-of(atom))})
+      | some(binders) =>
+        if binders.any(_.synthetic): E.left(atom.toname() + " is made by the compiler from another name")
+        else: E.right({atom.toname(); L.distinct(binders + index.sites-of(atom))})
+        end
     end
   end)
 end
