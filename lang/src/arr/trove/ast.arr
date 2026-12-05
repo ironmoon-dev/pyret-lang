@@ -833,7 +833,7 @@ data Expr:
         first-loc.start-char,
         last-loc.end-line,
         last-loc.end-column,
-        last-loc.end-char)
+        last-loc.end-char, self.l.synthetic)
     end,
     method tosource(self):
       header = str-cases + PP.parens(self.typ.tosource()) + break-one
@@ -958,7 +958,7 @@ data Expr:
       self.supe.l.end-char + 1,
       self.l.end-line,
       self.l.end-column,
-      self.l.end-char)
+      self.l.end-char, self.l.synthetic)
     end,
   | s-update(l :: Loc, supe :: Expr, fields :: List<Member>) with:
     method label(self): "s-update" end,
@@ -1011,7 +1011,7 @@ data Expr:
           self._fun.l.end-char,
           self.l.end-line,
           self.l.end-column,
-          self.l.end-char)
+          self.l.end-char, self.l.synthetic)
       else:
         first-elem = self.args.first.l
         last-elem = self.args.last().l
@@ -1022,7 +1022,7 @@ data Expr:
           first-elem.start-char,
           last-elem.end-line,
           last-elem.end-column,
-          last-elem.end-char)
+          last-elem.end-char, self.l.synthetic)
       end
     end,
     method tosource(self):
@@ -1097,7 +1097,7 @@ data Expr:
       self.l.end-char - string-length(self.field),
       self.l.end-line,
       self.l.end-column,
-      self.l.end-char)
+      self.l.end-char, self.l.synthetic)
 
     end
   | s-get-bang(l :: Loc, obj :: Expr, field :: String) with:

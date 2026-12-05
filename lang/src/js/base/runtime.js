@@ -1918,7 +1918,7 @@ function (Namespace, jsnumslib, codePoint, util, exnStackParser, loader, seedran
       }
       else if (typeof arr === "object" && arr.length === 7) {
         return getField(thisRuntime.srcloc, "srcloc").app(
-          arr[0], arr[1], arr[2], arr[3], arr[4], arr[5], arr[6]
+          arr[0], arr[1], arr[2], arr[3], arr[4], arr[5], arr[6], pyretFalse
         );
       }
       else {

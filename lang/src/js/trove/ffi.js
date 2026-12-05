@@ -49,7 +49,8 @@
         n(p.startChar),
         n(p.endRow),
         n(p.endCol),
-        n(p.endChar)
+        n(p.endChar),
+        runtime.pyretFalse
       );
     }
     function combinePyretPos(fileName, p1, p2) {
@@ -61,7 +62,8 @@
         n(p1.startChar),
         n(p2.endRow),
         n(p2.endCol),
-        n(p2.endChar)
+        n(p2.endChar),
+        runtime.pyretFalse
       );
     }
 

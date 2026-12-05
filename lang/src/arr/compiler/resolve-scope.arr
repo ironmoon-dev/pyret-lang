@@ -385,13 +385,13 @@ fun desugar-scope-block(stmts :: List<A.Expr>, binding-group :: BindingGroup) ->
             get-part = A.s-dot(v.l, data-blob-id, _)
             [list:
               A.s-letrec-bind(v.l, b(v.l, v.name-l, vname), get-part(vname)),
-              A.s-letrec-bind(v.l, b(v.l, v.l, checker-name), get-part(checker-name))
+              A.s-letrec-bind(v.l, b(v.l, v.name-l.as-synthetic(), checker-name), get-part(checker-name))
             ]
           end
           blob-id = names.make-atom(name)
           data-expr = A.s-data-expr(l, name-l, name, namet, params, mixins, variants, shared, _check-loc, _check)
           bind-data = A.s-letrec-bind(l, bn(l, blob-id), data-expr)
-          bind-data-pred = A.s-letrec-bind(l, b(l, l, A.make-checker-name(name)), A.s-dot(l, A.s-id-letrec(l, blob-id, true), name))
+          bind-data-pred = A.s-letrec-bind(l, b(l, name-l.as-synthetic(), A.make-checker-name(name)), A.s-dot(l, A.s-id-letrec(l, blob-id, true), name))
           all-binds = for fold(acc from [list: bind-data-pred, bind-data], v from variants):
             variant-binds(A.s-id-letrec(v.l, blob-id, true), v) + acc
           end
@@ -1004,7 +1004,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
           all-names = dict.keys-list().sort()
           imported-names = star-names(l, all-names, hidings)
           for fold(shadow which-env from which-env, n from imported-names):
-            adder(l, imp-loc, which-env, A.s-name(l, n), A.s-name(l, n), mod-info)
+            adder(l, imp-loc, which-env, A.s-name(l, n), A.s-name(l.as-synthetic(), n), mod-info)
           end
         | s-module-ref(l, path, as-name) =>
           maybe-uri = uri-from(mod-info.from-uri, path.take(path.length() - 1), initial-env)
@@ -1034,7 +1034,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
         | s-star(l, _) => # NOTE(joe): s-star on data-spec never has hidings, they are on the include-data-spec
           datatype-names = mod-info.data-definitions.keys-list().sort()
           for fold(shadow envs from envs, dname from datatype-names):
-            add-data-spec(envs, A.s-module-ref(l, [list: A.s-name(l, dname)], none), hidings)
+            add-data-spec(envs, A.s-module-ref(l, [list: A.s-name(l.as-synthetic(), dname)], none), hidings)
           end
         | s-module-ref(l, path, as-name) =>
           maybe-uri = uri-from(mod-info.from-uri, path.take(path.length() - 1), initial-env)
@@ -1056,12 +1056,12 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
             | some(typ) =>
               {imp-e-dts; imp-te-dts} = envs
               shadow imp-e-dts = for fold(shadow imp-e-dts from imp-e-dts, v from typ.variants):
-                constructor-ref = A.s-module-ref(l, path.take(path.length() - 1) + [list: A.s-name(l, v.name)], none)
-                checker-ref = A.s-module-ref(l, path.take(path.length() - 1) + [list: A.s-name(l, A.make-checker-name(v.name))], none)
+                constructor-ref = A.s-module-ref(l, path.take(path.length() - 1) + [list: A.s-name(l.as-synthetic(), v.name)], none)
+                checker-ref = A.s-module-ref(l, path.take(path.length() - 1) + [list: A.s-name(l.as-synthetic(), A.make-checker-name(v.name))], none)
                 env1 = maybe-add-name-spec(constructor-ref, mod-info.values, imp-e-dts, add-value-name, v.name, hidings)
                 maybe-add-name-spec(checker-ref, mod-info.values, env1, add-value-name, A.make-checker-name(v.name), hidings)
               end
-              typ-alias-ref = A.s-module-ref(l, path.take(path.length() - 1) + [list: A.s-name(l, dname)], none)
+              typ-alias-ref = A.s-module-ref(l, path, none)
               shadow imp-te-dts = maybe-add-name-spec(typ-alias-ref, mod-info.aliases, imp-te-dts, add-type-name, dname, hidings)
               { imp-e-dts; imp-te-dts}
           end
