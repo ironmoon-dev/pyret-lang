@@ -136,12 +136,11 @@ check "no two lookup sites overlap, whatever the sites":
   end
   wrong is empty
 end
-fun resolved-index(lines :: List<String>) -> NI.NameIndex block:
-  cache = CLI.make-in-memory-cache()
+fun resolved-index(lines :: List<String>) -> NI.NameIndex:
   locator = C.string-to-named-locator(lines.join-str("\n"), "name-index-test")
   worklist = CL.compile-worklist(CLI.module-finder, locator, CLI.default-test-context)
-  CL.compile-program(worklist, CS.default-compile-options.{cache-manager: cache, query: true})
-  cache.get-named-result(locator.uri()).value.name-index
+  results = CL.compile-program-memoized(worklist, CL.memory-store(), CS.default-compile-options.{query: true})
+  results.last().names.value.name-index
 end
 
 fun name-at(index :: NI.NameIndex, line :: Number, col :: Number) -> Option<String>:

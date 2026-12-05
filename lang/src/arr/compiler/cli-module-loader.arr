@@ -36,8 +36,7 @@ include from E:
 end
 
 include from CS:
-  type Loadable,
-  type NameResolution
+  type Loadable
 end
 
 clist = C.clist
@@ -58,17 +57,7 @@ type CacheManager = {
   get-cached-if-available :: (String, Any -> Any),
   get-loadable :: (String, List<String>, Any, Any -> Option<Loadable>),
   set-loadable :: (String, CL.Locator, Loadable -> String),
-  get-builtin-locator :: (String, List<String>, String -> CL.Locator),
-  set-surface-ast :: (String, A.Expr -> Nothing),
-  get-surface-ast :: (String -> Option<A.Expr>),
-  set-named-result :: (String, NameResolution -> Nothing),
-  get-named-result :: (String -> Option<NameResolution>)
-}
-
-type CacheValue = {
-  surface-ast :: Option<A.Expr>, 
-  named-result :: Option<NameResolution>,
-  loadable :: Option<Loadable>
+  get-builtin-locator :: (String, List<String>, String -> CL.Locator)
 }
 
 # NOTE(joe): This is just a little one-off type to represent a simple
@@ -102,20 +91,6 @@ fun file-cached-available(basedir, uri, name, modified-time) -> Option<CachedTyp
   end
 end
 
-# TODO: this is not currently wired up
-# Note: returning an Option is needed for compatibility with `file-cached-available`
-fun mem-cached-available(store, basedir, uri, name, _) -> Option<Nothing>:
-  key = basedir + uri + name
-  if store.has-key-now(key):
-    some(nothing)
-  else:
-    none
-  end
-end
-
-# Note: `mem-get-cached` and `file-get-cached` both return an object
-# with the same methods on it
-# TODO: extract this into a better type
 fun file-get-cached(basedir, uri, name, cache-type):
   saved-path = Filesystem.join(basedir, uri-to-path(uri, name))
   {static-path; module-path} = cases(CachedType) cache-type:
@@ -168,59 +143,6 @@ fun file-get-cached(basedir, uri, name, cache-type):
           CS.ok(JSP.ccp-file(Filesystem.resolve(module-path + ".js")))))
     end,
 
-    method _equals(self, other, req-eq):
-      req-eq(self.uri(), other.uri())
-    end
-  }
-end
-
-fun mem-get-cached(store, _, uri, name, _):
-  {
-    method get-uncached(_): none end,
-    method needs-compile(_, _): false end,
-    method get-modified-time(_): 0 end,
-    method get-options(_, options): options.{ checks: "none" } end,
-    method get-module(_):
-      cases(Option) store.get-now(uri):
-        | some(entry) =>
-          cases(Option) entry.surface-ast:
-            | some(ast) => CL.pyret-ast(ast)
-            | none => raise("No cached source for module " + uri)
-          end
-        | none => raise("No cached source for module " + uri)
-      end
-    end,
-    method get-extra-imports(_):
-      if CL.is-builtin-module(uri): CS.minimal-imports
-      else: CS.standard-imports
-      end
-    end,
-    method get-dependencies(_):
-      cases(Option) store.get-now(uri):
-        | some(entry) =>
-          cases(Option) entry.surface-ast:
-            | some(ast) =>
-              if CL.is-builtin-module(uri):
-                CL.get-dependencies(CL.pyret-ast(ast), uri)
-              else:
-                CL.get-standard-dependencies(CL.pyret-ast(ast), uri)
-              end
-            | none => empty
-          end
-        | none => empty
-      end
-    end,
-    method get-native-modules(_): [list:] end,
-    method get-globals(_): CS.standard-globals end,
-    method uri(_): uri end,
-    method name(_): name end,
-    method set-compiled(_, _, _): nothing end,
-    method get-compiled(_):
-      cases(Option) store.get-now(uri):
-        | some(entry) => entry.loadable
-        | none => none
-      end
-    end,
     method _equals(self, other, req-eq):
       req-eq(self.uri(), other.uri())
     end
@@ -572,101 +494,6 @@ fun make-file-cache() -> CacheManager:
     method get-builtin-locator(self, basedir, read-only-basedirs, modname):
       file-get-builtin-locator(self, basedir, read-only-basedirs, modname)
     end,
-    method set-surface-ast(self, _, _): nothing end,
-    method get-surface-ast(self, _): none end,
-    method set-named-result(self, _, _): nothing end,
-    method get-named-result(self, _): none end,
-  }
-end
-
-fun make-in-memory-cache() -> CacheManager:
-  store :: SD.MutableStringDict<CacheValue> = [SD.mutable-string-dict:]
-
-  fun get-entry(uri):
-    store.get-now(uri)
-  end
-
-  fun update-entry(uri, updater):
-    existing = cases(Option) store.get-now(uri):
-      | some(v) => v
-      | none => { surface-ast: none, named-result: none, loadable: none }
-    end
-    store.set-now(uri, updater(existing))
-  end
-
-  {
-    # TODO: falling back to file-based lookup for builtins is a workaround;
-    # ideally builtins would be loaded into the in-memory store directly
-    cached-available: lam(basedir, uri, name, mtime):
-      if store.has-key-now(uri): some(nothing)
-      else if string-index-of(uri, "builtin://") == 0:
-        file-cached-available(basedir, uri, name, mtime)
-      else: none
-      end
-    end,
-    get-cached: lam(basedir, uri, name, cache-type):
-      if store.has-key-now(uri):
-        mem-get-cached(store, basedir, uri, name, cache-type)
-      else if string-index-of(uri, "builtin://") == 0:
-        file-get-cached(basedir, uri, name, cache-type)
-      else:
-        raise("No in-memory cache entry for non-builtin module " + uri)
-      end
-    end,
-    method get-cached-if-available(self, _, loc):
-      if store.has-key-now(loc.uri()):
-        self.get-cached("", loc.uri(), loc.name(), nothing).{
-          method get-uncached(_): some(loc) end
-        }
-      else:
-        cases(Option) loc.get-uncached():
-          | some(shadow loc) => loc
-          | none => loc
-        end
-      end
-    end,
-    method get-loadable(self, basedir, read-only-basedirs, l, max-dep-times):
-      cases(Option) get-entry(l.locator.uri()):
-        | some(e) => e.loadable
-        | none =>
-          # Fall back to file-based lookup for builtins so they land in
-          # starter-modules and skip compile-module entirely.
-          if string-index-of(l.locator.uri(), "builtin://") == 0:
-            get-loadable-impl(self, basedir, read-only-basedirs, l, max-dep-times)
-          else:
-            none
-          end
-      end
-    end,
-    method set-loadable(self, _, locator, loadable) block:
-      update-entry(locator.uri(), lam(e): e.{loadable: some(loadable)} end)
-      locator.uri()
-    end,
-    # TODO: builtins should be loaded into the in-memory store rather than
-    # going through file-based lookup. Blocked on having a serialization
-    # format for Loadable that doesn't depend on the JS file infrastructure
-    # (builtin-raw-locator / -static.js / -module.js).
-    method get-builtin-locator(self, basedir, read-only-basedirs, modname):
-      file-get-builtin-locator(self, basedir, read-only-basedirs, modname)
-    end,
-    method set-surface-ast(self, uri, ast):
-      update-entry(uri, lam(e): e.{surface-ast: some(ast)} end)
-    end,
-    method get-surface-ast(self, uri):
-      cases(Option) get-entry(uri):
-        | some(e) => e.surface-ast
-        | none => none
-      end
-    end,
-    method set-named-result(self, uri, named-result):
-      update-entry(uri, lam(e): e.{named-result: some(named-result)} end)
-    end,
-    method get-named-result(self, uri):
-      cases(Option) get-entry(uri):
-        | some(e) => e.named-result
-        | none => none
-      end
-    end,
   }
 end
 
@@ -688,36 +515,26 @@ fun run(path, options, subsequent-command-line-arguments):
   end
 end
 
-# TODO: this shares a lot of commonality with `build-program`.
-fun compile-for-query(options, program) block:
-  base-module = CS.dependency("file", [list: program])
-  shadow module-finder = module-finder-with(options.cache-manager, _, _)
-  base = module-finder({
+fun compile-for-query(options, program, store :: CL.Store<CL.ModuleResult>) -> List<CL.ModuleResult>:
+  doc: "The program's modules' results, each after its dependencies', so the program's is last"
+  # a query keys user modules by their source, so only builtins come compiled
+  builtins-file-cache = make-file-cache().{
+    cached-available: lam(basedir, uri, name, mtime):
+      if CL.is-builtin-module(uri): file-cached-available(basedir, uri, name, mtime)
+      else: none
+      end
+    end
+  }
+  find-module = module-finder-with(builtins-file-cache, _, _)
+  base = find-module({
     current-load-path: Filesystem.resolve(options.base-dir),
     cache-base-dir: options.compiled-cache,
     compiled-read-only-dirs: options.compiled-read-only.map(Filesystem.resolve),
     url-file-mode: options.url-file-mode,
     logical: none
-  }, base-module)
-  # Use the uncached (file) locator for the base file so it always reads source
-  # from disk. The mem-get-cached locator's get-module() returns a stale in-memory
-  # AST and get-compiled() returns a stale loadable — bypassing it ensures we
-  # always see the current file state for diagnostics and jump-to-def.
-  base-locator = cases(Option) base.locator.get-uncached():
-    | some(orig) => orig
-    | none => base.locator
-  end
-  base-uri = base-locator.uri()
-  wl = CL.compile-worklist(module-finder, base-locator, base.context)
-  starter-modules = CL.modules-from-worklist(wl, lam(l, max-dep-times):
-    if l.locator.uri() == base-uri:
-      none
-    else:
-      options.cache-manager.get-loadable(options.compiled-cache, options.compiled-read-only.map(Filesystem.resolve), l, max-dep-times)
-    end
-  end)
-  compiled = CL.compile-program-with(wl, starter-modules, options)
-  {base.locator.uri(); compiled}
+  }, CS.dependency("file", [list: program]))
+  wl = CL.compile-worklist(find-module, base.locator, base.context)
+  CL.compile-program-memoized(wl, store, options.{query: true})
 end
 
 fun build-program(path, options, stats) block:
@@ -726,7 +543,7 @@ fun build-program(path, options, stats) block:
 
   # TODO: this should probably refactored into default opts
   shadow options = options.{
-    cache-manager: if options.query: make-in-memory-cache() else: make-file-cache() end
+    cache-manager: make-file-cache()
   }
 
   print-progress-clearing = lam(s, to-clear):
