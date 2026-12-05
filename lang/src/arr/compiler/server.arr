@@ -166,6 +166,14 @@ fun locations-json(locs :: List<SL.Srcloc>) -> J.JSON:
   end)
 end
 
+fun cursor(uri :: String, query-opts) -> SL.Srcloc:
+  doc: "The zero-width location at the request's line, column and character offset."
+  line = query-opts.get-value("line")
+  col = query-opts.get-value("col")
+  offset = query-opts.get-value("offset")
+  SL.srcloc(uri, line, col, offset, line, col, offset, false)
+end
+
 fun on-query(pyret-dir, cache-manager, query, compile-opts, query-opts, send-message):
   shadow compile-opts = handle-compile-opts(pyret-dir, compile-opts, send-message)
   shadow query-opts = J.read-json(query-opts).native()
@@ -176,21 +184,13 @@ fun on-query(pyret-dir, cache-manager, query, compile-opts, query-opts, send-mes
     # for every compiled module.
     ask:
       | query == "jump-to-def" then:
-        line = query-opts.get-value("line")
-        col = query-opts.get-value("col")
-        Q.jump-to-def(cache-manager, base-uri, line, col)
+        Q.jump-to-def(cache-manager, base-uri, cursor(base-uri, query-opts))
       | query == "hover" then:
-        line = query-opts.get-value("line")
-        col = query-opts.get-value("col")
-        Q.hover(cache-manager, base-uri, line, col)
+        Q.hover(cache-manager, base-uri, cursor(base-uri, query-opts))
       | query == "find-all-references" then:
-        line = query-opts.get-value("line")
-        col = query-opts.get-value("col")
-        Q.references(cache-manager, base-uri, line, col)
+        Q.references(cache-manager, base-uri, cursor(base-uri, query-opts))
       | query == "rename" then:
-        line = query-opts.get-value("line")
-        col = query-opts.get-value("col")
-        Q.rename-sites(cache-manager, base-uri, line, col)
+        Q.rename-sites(cache-manager, base-uri, cursor(base-uri, query-opts))
       | query == "document-symbols" then:
         Q.document-symbols(cache-manager, base-uri)
       | query == "check" then:

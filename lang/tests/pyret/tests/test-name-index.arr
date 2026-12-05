@@ -20,6 +20,7 @@ x-bind = at(1, 8, 8, 9, 9)
 print-use = at(1, 12, 12, 17, 17)
 x-use = at(1, 18, 18, 19, 19)
 foo-use = at(2, 0, 25, 3, 28)
+fun pt(line, col, char): S.srcloc("t", line, col, char, line, col, char, false) end
 sites = [list:
   NI.binding-site(foo-bind, foo),
   NI.binding-site(x-bind, x),
@@ -29,21 +30,21 @@ sites = [list:
 
 check "a point finds the site holding it, its end included":
   index = NI.make-name-index(sites)
-  index.atom-at(1, 4) is some(foo)
-  index.atom-at(1, 7) is some(foo)
-  index.atom-at(1, 8) is some(x)
-  index.atom-at(1, 15) is some(print-global)
-  index.atom-at(1, 18) is some(x)
-  index.atom-at(2, 1) is some(foo)
+  index.atom-at(pt(1, 4, 4)) is some(foo)
+  index.atom-at(pt(1, 7, 7)) is some(foo)
+  index.atom-at(pt(1, 8, 8)) is some(x)
+  index.atom-at(pt(1, 15, 15)) is some(print-global)
+  index.atom-at(pt(1, 18, 18)) is some(x)
+  index.atom-at(pt(2, 1, 26)) is some(foo)
 end
 
 check "a point outside every site finds nothing":
   index = NI.make-name-index(sites)
-  index.atom-at(1, 0) is none
-  index.atom-at(1, 10) is none
-  index.atom-at(1, 22) is none
-  index.atom-at(3, 0) is none
-  NI.empty-index.atom-at(1, 0) is none
+  index.atom-at(pt(1, 0, 0)) is none
+  index.atom-at(pt(1, 10, 10)) is none
+  index.atom-at(pt(1, 22, 22)) is none
+  index.atom-at(pt(3, 0, 32)) is none
+  NI.empty-index.atom-at(pt(1, 0, 0)) is none
 end
 
 check "definitions hold each atom's binding sites in source order, in the lookup or not":
@@ -121,7 +122,7 @@ check "the lookup holds just the sites every other site misses or strictly holds
   wrong = for L.filter-map(i from range(0, 300)):
     given = random-nested-sites()
     index = NI.make-name-index(given)
-    points = range(0, 41).filter(lam(p): index.atom-at(1, p) <> lookup-spec(given, p) end)
+    points = range(0, 41).filter(lam(p): index.atom-at(pt(1, p, p)) <> lookup-spec(given, p) end)
     if is-empty(points): none else: some({given; points}) end
   end
   wrong is empty
@@ -144,51 +145,59 @@ fun resolved-index(lines :: List<String>) -> NI.NameIndex block:
   cache.get-named-result(locator.uri()).value.name-index
 end
 
-fun name-at(index :: NI.NameIndex, line :: Number, col :: Number) -> Option<String>:
-  index.atom-at(line, col).and-then(_.toname())
+fun point-in(lines :: List<String>, line :: Number, col :: Number) -> S.Srcloc:
+  offset = for fold(n from col, l from lines.take(line - 1)): n + string-length(l) + 1 end
+  S.srcloc("t", line, col, offset, line, col, offset, false)
 end
 
-fun spans-of-name-at(index :: NI.NameIndex, line :: Number, col :: Number) -> List<{Number; Number; Number}>:
-  index.sites-of(index.atom-at(line, col).value)
+fun name-at(index :: NI.NameIndex, point :: S.Srcloc) -> Option<String>:
+  index.atom-at(point).and-then(_.toname())
+end
+
+fun spans-of-name-at(index :: NI.NameIndex, point :: S.Srcloc) -> List<{Number; Number; Number}>:
+  index.sites-of(index.atom-at(point).value)
     .map(lam(l): {l.start-line; l.start-column; l.end-column} end)
 end
 
 check "resolve-names records binders, uses, type names and a contract's name":
-  index = resolved-index([list:
+  prog = [list:
       "x :: Number",
       "x = 1",
       "fun f(y): y + x end",
-      "f(x)"])
-  name-at(index, 1, 0) is some("x")
-  name-at(index, 1, 5) is some("Number")
-  name-at(index, 2, 2) is none
-  name-at(index, 3, 6) is some("y")
-  name-at(index, 3, 10) is some("y")
-  name-at(index, 3, 14) is some("x")
-  name-at(index, 4, 0) is some("f")
-  spans-of-name-at(index, 4, 2) is [list: {1; 0; 1}, {2; 0; 1}, {3; 14; 15}, {4; 2; 3}]
+      "f(x)"]
+  index = resolved-index(prog)
+  name-at(index, point-in(prog, 1, 0)) is some("x")
+  name-at(index, point-in(prog, 1, 5)) is some("Number")
+  name-at(index, point-in(prog, 2, 2)) is none
+  name-at(index, point-in(prog, 3, 6)) is some("y")
+  name-at(index, point-in(prog, 3, 10)) is some("y")
+  name-at(index, point-in(prog, 3, 14)) is some("x")
+  name-at(index, point-in(prog, 4, 0)) is some("f")
+  spans-of-name-at(index, point-in(prog, 4, 2)) is [list: {1; 0; 1}, {2; 0; 1}, {3; 14; 15}, {4; 2; 3}]
 end
 
 check "a where block's names resolve once":
-  index = resolved-index([list:
+  prog = [list:
       "fun f(n):",
       "  n + 1",
       "where:",
       "  m = 2",
       "  f(m) is 3",
-      "end"])
-  name-at(index, 4, 2) is some("m")
-  name-at(index, 5, 2) is some("f")
-  spans-of-name-at(index, 5, 4) is [list: {4; 2; 3}, {5; 4; 5}]
+      "end"]
+  index = resolved-index(prog)
+  name-at(index, point-in(prog, 4, 2)) is some("m")
+  name-at(index, point-in(prog, 5, 2)) is some("f")
+  spans-of-name-at(index, point-in(prog, 5, 4)) is [list: {4; 2; 3}, {5; 4; 5}]
 end
 
 check "provided names are uses":
-  index = resolved-index([list:
+  prog = [list:
       "provide { g: f } end",
       "provide-types { T :: T }",
       "type T = Number",
-      "fun f(): 1 end"])
-  name-at(index, 1, 13) is some("f")
-  name-at(index, 2, 21) is some("T")
-  spans-of-name-at(index, 2, 21) is [list: {2; 21; 22}, {3; 5; 6}]
+      "fun f(): 1 end"]
+  index = resolved-index(prog)
+  name-at(index, point-in(prog, 1, 13)) is some("f")
+  name-at(index, point-in(prog, 2, 21)) is some("T")
+  spans-of-name-at(index, point-in(prog, 2, 21)) is [list: {2; 21; 22}, {3; 5; 6}]
 end

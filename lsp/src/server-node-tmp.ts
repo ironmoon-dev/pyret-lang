@@ -243,11 +243,13 @@ function pyretLocToRange(
 }
 
 /**
- * Convert an LSP position to a Pyret query position: Pyret lines are 1-based,
- * and its columns are 0-based like LSP characters.
+ * The cursor as Pyret locates it: a 1-based line, a 0-based column, and the
+ * offset into the document's text, which Pyret's locations count in the same
+ * UTF-16 units.
  */
-function lspPositionToPyret(position: Position): { line: number; col: number } {
-  return { line: position.line + 1, col: position.character };
+function pyretCursor(uri: string, position: Position): { line: number; col: number; offset: number } {
+  const doc = documents.get(uri) ?? TextDocument.create(uri, "pyret", 0, fs.readFileSync(uriToFilePath(uri), "utf8"));
+  return { line: position.line + 1, col: position.character, offset: doc.offsetAt(position) };
 }
 
 // #region Query response types & parsers
@@ -393,7 +395,7 @@ connection.onDefinition(async (params) => {
       portFile,
       "jump-to-def",
       filePath,
-      lspPositionToPyret(params.position),
+      pyretCursor(params.textDocument.uri, params.position),
       parseLocations("jump-to-def-success"),
     );
     if (!result) return null;
@@ -432,7 +434,7 @@ connection.onHover(async (params) => {
       portFile,
       "hover",
       filePath,
-      lspPositionToPyret(params.position),
+      pyretCursor(params.textDocument.uri, params.position),
       parseHover,
     );
     if (!result) return null;
@@ -474,7 +476,7 @@ connection.onReferences(async (params) => {
       portFile,
       "find-all-references",
       uriToFilePath(params.textDocument.uri),
-      lspPositionToPyret(params.position),
+      pyretCursor(params.textDocument.uri, params.position),
       parseLocations("find-all-references-success"),
     );
   } catch (err) {
@@ -509,7 +511,7 @@ connection.onRenameRequest(async (params): Promise<WorkspaceEdit | ResponseError
     portFile,
     "rename",
     uriToFilePath(params.textDocument.uri),
-    lspPositionToPyret(params.position),
+    pyretCursor(params.textDocument.uri, params.position),
     parseRename,
   );
   if (found === null || found instanceof ResponseError) {
