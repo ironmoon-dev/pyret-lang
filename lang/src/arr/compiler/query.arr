@@ -1,8 +1,7 @@
 provide *
 
-# NOTE: New LSP/queries go here as functions that take the cache-manager and
-# query parameters, then return results. The cache-manager has surface-ast,
-# named-result, and loadable for every compiled module.
+# NOTE: New LSP queries go here as functions that take the queried module's
+# resolved names and the query parameters, then return results.
 
 import either as E
 import srcloc as S
@@ -13,9 +12,9 @@ import lists as L
 import file("compile-structs.arr") as CS
 import file("name-index.arr") as NI
 
-fun at-name<a>(cache-manager, uri :: String, point :: S.Srcloc,
+fun at-name<a>(names :: Option<CS.NameResolution>, point :: S.Srcloc,
     answer :: (CS.NameResolution, NI.NameIndex, A.Name -> E.Either<String, a>)) -> E.Either<String, a>:
-  cases(Option) cache-manager.get-named-result(uri):
+  cases(Option) names:
     | none => E.left("Resolved AST not available")
     | some(named-result) =>
       index = NI.make-name-index(named-result.name-sites)
@@ -26,13 +25,13 @@ fun at-name<a>(cache-manager, uri :: String, point :: S.Srcloc,
   end
 end
 
-fun jump-to-def(cache-manager, uri :: String, point :: S.Srcloc) -> E.Either<String, List<S.Srcloc>>:
+fun jump-to-def(names :: Option<CS.NameResolution>, point :: S.Srcloc) -> E.Either<String, List<S.Srcloc>>:
   doc: ```
        Every binding site of the name under the cursor: a contracted function's
        contract name and its own name. A name bound in another module has the
        one site its binding records.
        ```
-  at-name(cache-manager, uri, point, lam(named-result, index, atom):
+  at-name(names, point, lam(named-result, index, atom):
     cases(Option) index.definitions.get(atom.key()):
       | some(locs) => E.right(locs)
       | none => origin-site(named-result.env, atom)
@@ -56,8 +55,8 @@ end
 
 type HoverResult = { name :: String, docstring :: String, ann :: A.Ann }
 
-fun hover(cache-manager, uri :: String, point :: S.Srcloc) -> E.Either<String, HoverResult>:
-  at-name(cache-manager, uri, point, lam(named-result, _, atom):
+fun hover(names :: Option<CS.NameResolution>, point :: S.Srcloc) -> E.Either<String, HoverResult>:
+  at-name(names, point, lam(named-result, _, atom):
     cases(Option) named-result.env.bindings.get-now(atom.key()):
       | none => E.left("No value identifier binding found")
       | some(vb) => E.right({ name: atom.toname(), docstring: vb.doc, ann: vb.ann })
@@ -65,16 +64,16 @@ fun hover(cache-manager, uri :: String, point :: S.Srcloc) -> E.Either<String, H
   end)
 end
 
-fun references(cache-manager, uri :: String, point :: S.Srcloc) -> E.Either<String, List<S.Srcloc>>:
-  at-name(cache-manager, uri, point, lam(_, index, atom):
+fun references(names :: Option<CS.NameResolution>, point :: S.Srcloc) -> E.Either<String, List<S.Srcloc>>:
+  at-name(names, point, lam(_, index, atom):
     E.right(index.sites-of(atom))
   end)
 end
 
-fun rename-sites(cache-manager, uri :: String, point :: S.Srcloc)
+fun rename-sites(names :: Option<CS.NameResolution>, point :: S.Srcloc)
   -> E.Either<String, {String; List<S.Srcloc>}>:
   doc: "The name under the cursor and every site of it: its binders and its uses, all in this module."
-  at-name(cache-manager, uri, point, lam(_, index, atom):
+  at-name(names, point, lam(_, index, atom):
     cases(Option) index.definitions.get(atom.key()):
       | none => E.left(atom.toname() + " is defined in another module")
       | some(binders) =>
@@ -85,9 +84,9 @@ fun rename-sites(cache-manager, uri :: String, point :: S.Srcloc)
   end)
 end
 
-fun document-symbols(cache-manager, uri :: String)
+fun document-symbols(names :: Option<CS.NameResolution>)
   -> E.Either<String, List<{String; String; S.Srcloc}>>:
-  cases(Option) cache-manager.get-named-result(uri):
+  cases(Option) names:
     | none => E.left("Resolved AST not available")
     | some(named-result) =>
       cases(CS.ComputedEnvironment) named-result.env:
@@ -266,9 +265,9 @@ fun compile-error-loc(err :: CS.CompileError) -> Option<S.Srcloc>:
   end
 end
 
-fun get-diagnostics(compiled) -> List<{String; Option<S.Srcloc>}>:
-  doc: "Extract compile errors from a CompiledProgram as {message; maybe-loc} pairs."
-  error-loadables = compiled.loadables.filter(lam(cr):
+fun get-diagnostics(loadables :: List<CS.Loadable>) -> List<{String; Option<S.Srcloc>}>:
+  doc: "The loadables' compile errors as {message; maybe-loc} pairs."
+  error-loadables = loadables.filter(lam(cr):
     CS.is-module-as-string(cr) and CS.is-err(cr.result-printer)
   end)
   for fold(diagnostics from empty, loadable from error-loadables):

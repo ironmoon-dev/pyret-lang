@@ -105,14 +105,8 @@ fun compile(options):
   )
 end
 
-fun query-compile(options, cache-manager):
-  program = options.get-value("program")
-  pyret-dir = options.get-value("this-pyret-dir")
-  compile-opts = get-compile-opts(options).{
-    query: true,
-    cache-manager: cache-manager
-  }
-  CLI.compile-for-query(compile-opts, program)
+fun query-compile(options, store):
+  CLI.compile-for-query(get-compile-opts(options), options.get-value("program"), store)
 end
 
 fun on-compile(pyret-dir, msg, send-message):
@@ -166,35 +160,36 @@ fun locations-json(locs :: List<SL.Srcloc>) -> J.JSON:
   end)
 end
 
-fun cursor(uri :: String, query-opts) -> SL.Srcloc:
+fun cursor(source :: String, query-opts) -> SL.Srcloc:
   doc: "The zero-width location at the request's line, column and character offset."
   line = query-opts.get-value("line")
   col = query-opts.get-value("col")
   offset = query-opts.get-value("offset")
-  SL.srcloc(uri, line, col, offset, line, col, offset, false)
+  SL.srcloc(source, line, col, offset, line, col, offset, false)
 end
 
-fun on-query(pyret-dir, cache-manager, query, compile-opts, query-opts, send-message):
+fun on-query(pyret-dir, store, query, compile-opts, query-opts, send-message):
   shadow compile-opts = handle-compile-opts(pyret-dir, compile-opts, send-message)
   shadow query-opts = J.read-json(query-opts).native()
   result = run-task(lam():
-    {base-uri; compiled} = query-compile(compile-opts, cache-manager)
+    results = query-compile(compile-opts, store)
+    names = results.last().names
+    point = cursor(compile-opts.get-value("program"), query-opts)
     # NOTE: To add a new query feature, add a case here and a function in
-    # query.arr. The cache-manager has surface-ast, named-result, and loadable
-    # for every compiled module.
+    # query.arr.
     ask:
       | query == "jump-to-def" then:
-        Q.jump-to-def(cache-manager, base-uri, cursor(base-uri, query-opts))
+        Q.jump-to-def(names, point)
       | query == "hover" then:
-        Q.hover(cache-manager, base-uri, cursor(base-uri, query-opts))
+        Q.hover(names, point)
       | query == "find-all-references" then:
-        Q.references(cache-manager, base-uri, cursor(base-uri, query-opts))
+        Q.references(names, point)
       | query == "rename" then:
-        Q.rename-sites(cache-manager, base-uri, cursor(base-uri, query-opts))
+        Q.rename-sites(names, point)
       | query == "document-symbols" then:
-        Q.document-symbols(cache-manager, base-uri)
+        Q.document-symbols(names)
       | query == "check" then:
-        Q.get-diagnostics(compiled)
+        Q.get-diagnostics(results.map(_.loadable))
     end
   end)
 
@@ -317,10 +312,10 @@ fun on-query(pyret-dir, cache-manager, query, compile-opts, query-opts, send-mes
 end
 
 fun serve(port, pyret-dir):
-  cache-manager = CLI.make-in-memory-cache()
+  store = CL.memory-store()
   S.make-server(
     port, 
     on-compile(pyret-dir, _, _),
-    on-query(pyret-dir, cache-manager, _, _, _, _)
+    on-query(pyret-dir, store, _, _, _, _)
   )
 end
