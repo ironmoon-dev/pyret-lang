@@ -462,17 +462,19 @@ export function desugarExpr(expr: A.Expr): A.Expr {
             return new A.SVariant(
               v.l,
               v.constrLoc,
+              v.nameL,
               v.name,
               v.members.map(desugarVariantMember),
               v.withMembers.map(desugarMember));
           case 's-singleton-variant':
             return new A.SSingletonVariant(
               v.l,
+              v.nameL,
               v.name,
               v.withMembers.map(desugarMember));
         }
       };
-      return new A.SDataExpr(expr.l, expr.name, expr.namet, expr.params, expr.mixins.map(desugarExpr),
+      return new A.SDataExpr(expr.l, expr.nameL, expr.name, expr.namet, expr.params, expr.mixins.map(desugarExpr),
         expr.variants.map(extendVariant), expr.sharedMembers.map(desugarMember), expr._checkLoc,
         desugarOpt(desugarExpr, expr._check));
     }

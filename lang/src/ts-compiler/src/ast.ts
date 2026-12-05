@@ -1296,7 +1296,7 @@ export function sScopeLetBlock(l: Loc, binds: LetBind[], body: Expr): SScopeBloc
 
 export class SFun extends ExprBase {
   get $name(): 's-fun' { return 's-fun'; }
-  constructor(public l: Loc, public name: string, public params: Name[], public args: Bind[],
+  constructor(public l: Loc, public nameL: Loc, public name: string, public params: Name[], public args: Bind[],
       public ann: Ann, public doc: string, public body: Expr,
       public _checkLoc: Loc | undefined, public _check: Expr | undefined,
       public blocky: boolean) { super(); }
@@ -1949,7 +1949,7 @@ export class SBracket extends ExprBase {
 
 export class SData extends ExprBase {
   get $name(): 's-data' { return 's-data'; }
-  constructor(public l: Loc, public name: string, public params: Name[], public mixins: Expr[],
+  constructor(public l: Loc, public nameL: Loc, public name: string, public params: Name[], public mixins: Expr[],
       public variants: Variant[], public sharedMembers: Member[],
       public _checkLoc: Loc | undefined, public _check: Expr | undefined) { super(); }
   visit(visitor: any): any { return visitor.sData(this); }
@@ -1976,7 +1976,7 @@ export class SData extends ExprBase {
 
 export class SDataExpr extends ExprBase {
   get $name(): 's-data-expr' { return 's-data-expr'; }
-  constructor(public l: Loc, public name: string, public namet: Name, public params: Name[],
+  constructor(public l: Loc, public nameL: Loc, public name: string, public namet: Name, public params: Name[],
       public mixins: Expr[], public variants: Variant[], public sharedMembers: Member[],
       public _checkLoc: Loc | undefined, public _check: Expr | undefined) { super(); }
   visit(visitor: any): any { return visitor.sDataExpr(this); }
@@ -2728,7 +2728,7 @@ export abstract class VariantBase {
 
 export class SVariant extends VariantBase {
   get $name(): 's-variant' { return 's-variant'; }
-  constructor(public l: Loc, public constrLoc: Loc, public name: string,
+  constructor(public l: Loc, public constrLoc: Loc, public nameL: Loc, public name: string,
       public members: VariantMember[], public withMembers: Member[]) { super(); }
   visit(visitor: any): any { return visitor.sVariant(this); }
   label(): string { return 's-variant'; }
@@ -2749,7 +2749,7 @@ export class SVariant extends VariantBase {
 
 export class SSingletonVariant extends VariantBase {
   get $name(): 's-singleton-variant' { return 's-singleton-variant'; }
-  constructor(public l: Loc, public name: string, public withMembers: Member[]) { super(); }
+  constructor(public l: Loc, public nameL: Loc, public name: string, public withMembers: Member[]) { super(); }
   visit(visitor: any): any { return visitor.sSingletonVariant(this); }
   label(): string { return 's-singleton-variant'; }
   tosource(): any {

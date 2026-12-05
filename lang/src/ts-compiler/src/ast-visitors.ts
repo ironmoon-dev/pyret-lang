@@ -248,7 +248,7 @@ export class DefaultMapVisitor {
   }
 
   sFun(node: A.SFun): A.Expr {
-    return new A.SFun(node.l, node.name, node.params, node.args.map(a => a.visit(this)), node.ann.visit(this), node.doc, node.body.visit(this), node._checkLoc, this.option(node._check), node.blocky);
+    return new A.SFun(node.l, node.nameL, node.name, node.params, node.args.map(a => a.visit(this)), node.ann.visit(this), node.doc, node.body.visit(this), node._checkLoc, this.option(node._check), node.blocky);
   }
 
   sType(node: A.SType): A.Expr {
@@ -498,6 +498,7 @@ export class DefaultMapVisitor {
   sData(node: A.SData): A.Expr {
     return new A.SData(
       node.l,
+      node.nameL,
       node.name,
       node.params.map(p => p.visit(this)),
       node.mixins.map(m => m.visit(this)),
@@ -511,6 +512,7 @@ export class DefaultMapVisitor {
   sDataExpr(node: A.SDataExpr): A.Expr {
     return new A.SDataExpr(
       node.l,
+      node.nameL,
       node.name,
       node.namet.visit(this),
       node.params.map(p => p.visit(this)),
@@ -566,11 +568,11 @@ export class DefaultMapVisitor {
   }
 
   sVariant(node: A.SVariant): A.Variant {
-    return new A.SVariant(node.l, node.constrLoc, node.name, node.members.map(m => m.visit(this)), node.withMembers.map(w => w.visit(this)));
+    return new A.SVariant(node.l, node.constrLoc, node.nameL, node.name, node.members.map(m => m.visit(this)), node.withMembers.map(w => w.visit(this)));
   }
 
   sSingletonVariant(node: A.SSingletonVariant): A.Variant {
-    return new A.SSingletonVariant(node.l, node.name, node.withMembers.map(w => w.visit(this)));
+    return new A.SSingletonVariant(node.l, node.nameL, node.name, node.withMembers.map(w => w.visit(this)));
   }
 
   sColumnSort(node: A.SColumnSort): A.ColumnSort {
@@ -1580,7 +1582,7 @@ export class DummyLocVisitor {
   }
 
   sFun(node: A.SFun): A.Expr {
-    return new A.SFun(dummyLoc, node.name, node.params.map(p => p.visit(this)), node.args.map(a => a.visit(this)), node.ann.visit(this), node.doc, node.body.visit(this), node._checkLoc === undefined ? undefined : dummyLoc, this.option(node._check), node.blocky);
+    return new A.SFun(dummyLoc, dummyLoc, node.name, node.params.map(p => p.visit(this)), node.args.map(a => a.visit(this)), node.ann.visit(this), node.doc, node.body.visit(this), node._checkLoc === undefined ? undefined : dummyLoc, this.option(node._check), node.blocky);
   }
 
   sType(node: A.SType): A.Expr {
@@ -1827,6 +1829,7 @@ export class DummyLocVisitor {
   sData(node: A.SData): A.Expr {
     return new A.SData(
       dummyLoc,
+      dummyLoc,
       node.name,
       node.params.map(p => p.visit(this)),
       node.mixins.map(m => m.visit(this)),
@@ -1839,6 +1842,7 @@ export class DummyLocVisitor {
 
   sDataExpr(node: A.SDataExpr): A.Expr {
     return new A.SDataExpr(
+      dummyLoc,
       dummyLoc,
       node.name,
       node.namet.visit(this),
@@ -1895,11 +1899,11 @@ export class DummyLocVisitor {
   }
 
   sVariant(node: A.SVariant): A.Variant {
-    return new A.SVariant(dummyLoc, dummyLoc, node.name, node.members.map(m => m.visit(this)), node.withMembers.map(w => w.visit(this)));
+    return new A.SVariant(dummyLoc, dummyLoc, dummyLoc, node.name, node.members.map(m => m.visit(this)), node.withMembers.map(w => w.visit(this)));
   }
 
   sSingletonVariant(node: A.SSingletonVariant): A.Variant {
-    return new A.SSingletonVariant(dummyLoc, node.name, node.withMembers.map(w => w.visit(this)));
+    return new A.SSingletonVariant(dummyLoc, dummyLoc, node.name, node.withMembers.map(w => w.visit(this)));
   }
 
   sColumnSort(node: A.SColumnSort): A.ColumnSort {

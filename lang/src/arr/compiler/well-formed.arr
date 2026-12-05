@@ -286,8 +286,8 @@ fun wf-last-stmt(block-loc, stmt :: A.Expr):
     | s-let(l, _, _, _)                   => add-error(C.block-ending(l, block-loc, "let-binding"))
     | s-var(l, _, _)                      => add-error(C.block-ending(l, block-loc, "var-binding"))
     | s-rec(l, _, _)                      => add-error(C.block-ending(l, block-loc, "rec-binding"))
-    | s-fun(l, _, _, _, _, _, _, _, _, _) => add-error(C.block-ending(l, block-loc, "fun-binding"))
-    | s-data(l, _, _, _, _, _, _, _)      => add-error(C.block-ending(l, block-loc, "data definition"))
+    | s-fun(l, _, _, _, _, _, _, _, _, _, _) => add-error(C.block-ending(l, block-loc, "fun-binding"))
+    | s-data(l, _, _, _, _, _, _, _, _)   => add-error(C.block-ending(l, block-loc, "data definition"))
     | s-contract(l, _, _, _)              => add-error(C.block-ending(l, block-loc, "contract"))
     | s-spy-block(l, _, _)                => add-error(C.block-ending(l, block-loc, "spy block"))
     | else => nothing
@@ -487,11 +487,11 @@ well-formed-visitor = A.default-iter-visitor.{
       #wf-error("Unsupported import type " + kind + ".  Did you mean my-gdrive or shared-gdrive?", l)
     end
   end,
-  method s-data(self, l, name, params, mixins, variants, shares, _check-loc, _check) block:
+  method s-data(self, l, name-l, name, params, mixins, variants, shares, _check-loc, _check) block:
     add-error(C.non-toplevel("data declaration", l, parent-block-loc))
     true
   end,
-  method s-data-expr(self, l, name, namet, params, mixins, variants, shared, _check-loc, _check) block:
+  method s-data-expr(self, l, name-l, name, namet, params, mixins, variants, shared, _check-loc, _check) block:
     add-error(C.non-toplevel("data declaration", l, parent-block-loc))
     true
   end,
@@ -747,7 +747,7 @@ well-formed-visitor = A.default-iter-visitor.{
     parent-block-loc := old-pbl
     ans
   end,
-  method s-fun(self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky) block:
+  method s-fun(self, l, name-l, name, params, args, ann, doc, body, _check-loc, _check, blocky) block:
     old-pbl = parent-block-loc
     parent-block-loc := cases(Option) _check-loc:
       | none => l
@@ -1070,7 +1070,7 @@ top-level-visitor = A.default-iter-visitor.{
   method s-newtype-bind(self, l, name, namet):
     true
   end,
-  method s-variant(self, l, constr-loc, name, binds, with-members) block:
+  method s-variant(self, l, constr-loc, name-l, name, binds, with-members) block:
     when (reserved-names.has-key(name)):
       reserved-name(constr-loc, name)
     end
@@ -1091,7 +1091,7 @@ top-level-visitor = A.default-iter-visitor.{
     lists.each(_.visit(well-formed-visitor), with-members)
     true
   end,
-  method s-singleton-variant(self, l, name, with-members) block:
+  method s-singleton-variant(self, l, name-l, name, with-members) block:
     when (reserved-names.has-key(name)):
       reserved-name(l, name)
     end
@@ -1099,7 +1099,7 @@ top-level-visitor = A.default-iter-visitor.{
     lists.each(_.visit(well-formed-visitor), with-members)
     true
   end,
-  method s-data(self, l, name, params, mixins, variants, shares, _check-loc, _check) block:
+  method s-data(self, l, name-l, name, params, mixins, variants, shares, _check-loc, _check) block:
     old-pbl = parent-block-loc
     parent-block-loc := cases(Option) _check-loc:
       | none => l
@@ -1125,7 +1125,7 @@ top-level-visitor = A.default-iter-visitor.{
     parent-block-loc := old-pbl
     true
   end,
-  method s-data-expr(self, l, name, namet, params, mixins, variants, shared, _check-loc, _check) block:
+  method s-data-expr(self, l, name-l, name, namet, params, mixins, variants, shared, _check-loc, _check) block:
     old-pbl = parent-block-loc
     parent-block-loc := cases(Option) _check-loc:
       | none => l
@@ -1207,8 +1207,8 @@ top-level-visitor = A.default-iter-visitor.{
   method s-user-block(_, l :: Loc, body :: A.Expr):
     well-formed-visitor.s-user-block(l, body)
   end,
-  method s-fun(_, l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
-    well-formed-visitor.s-fun(l, name, params, args, ann, doc, body, _check-loc, _check, blocky)
+  method s-fun(_, l, name-l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
+    well-formed-visitor.s-fun(l, name-l, name, params, args, ann, doc, body, _check-loc, _check, blocky)
   end,
   method s-var(_, l :: Loc, name :: A.Bind, value :: A.Expr):
     well-formed-visitor.s-var(l, name, value)

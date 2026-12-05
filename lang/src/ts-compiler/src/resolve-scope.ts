@@ -54,8 +54,8 @@ export function desugarToplevelTypes(stmts: A.Expr[]): { typeBinds: A.TypeLetBin
       typeBinds.push(new A.SNewtypeBind(s.l, s.name, s.namet));
     } else if (A.isSData(s)) {
       const namet = names.makeAtom(s.name);
-      typeBinds.push(new A.SNewtypeBind(s.l, new A.SName(s.l, s.name), namet));
-      newStmts.push(new A.SDataExpr(s.l, s.name, namet, s.params, s.mixins, s.variants,
+      typeBinds.push(new A.SNewtypeBind(s.l, new A.SName(s.nameL, s.name), namet));
+      newStmts.push(new A.SDataExpr(s.l, s.nameL, s.name, namet, s.params, s.mixins, s.variants,
         s.sharedMembers, s._checkLoc, s._check));
     } else {
       newStmts.push(s);
@@ -522,13 +522,14 @@ function desugarScopeBlockStep(stmts: A.Expr[], bindingGroup: BindingGroup): Dsb
   } else if (A.isSFun(f)) {
     return addLetrecBind(bindingGroup, new A.SLetrecBind(
       f.l,
-      new A.SBind(f.l, false, new A.SName(f.l, f.name), A.aBlank),
+      new A.SBind(f.l, false, new A.SName(f.nameL, f.name), A.aBlank),
       // NOTE(Ben): deliberately keeping this as an s-fun;
       // it'll get turned into an s-lam in weave-contracts
       f
     ), restStmts);
   } else if (A.isSDataExpr(f)) {
     const l = f.l;
+    const nameL = f.nameL;
     const name = f.name;
     const namet = f.namet;
     const params = f.params;
@@ -537,21 +538,21 @@ function desugarScopeBlockStep(stmts: A.Expr[], bindingGroup: BindingGroup): Dsb
     const shared = f.sharedMembers;
     const _checkLoc = f._checkLoc;
     const _check = f._check;
-    const b = (loc: C.Loc, id: string): A.Bind => new A.SBind(loc, false, new A.SName(loc, id), A.aBlank);
+    const b = (loc: C.Loc, nameLoc: C.Loc, id: string): A.Bind => new A.SBind(loc, false, new A.SName(nameLoc, id), A.aBlank);
     const bn = (loc: C.Loc, n: A.Name): A.Bind => new A.SBind(loc, false, n, A.aBlank);
     function variantBinds(dataBlobId: A.Expr, v: any): A.LetrecBind[] {
       const vname = v.name;
       const checkerName = A.makeCheckerName(vname);
       const getPart = (field: string) => new A.SDot(v.l, dataBlobId, field);
       return [
-        new A.SLetrecBind(v.l, b(v.l, vname), getPart(vname)),
-        new A.SLetrecBind(v.l, b(v.l, checkerName), getPart(checkerName)),
+        new A.SLetrecBind(v.l, b(v.l, v.nameL, vname), getPart(vname)),
+        new A.SLetrecBind(v.l, b(v.l, v.l, checkerName), getPart(checkerName)),
       ];
     }
     const blobId = names.makeAtom(name);
-    const dataExpr = new A.SDataExpr(l, name, namet, params, mixins, variants, shared, _checkLoc, _check);
+    const dataExpr = new A.SDataExpr(l, nameL, name, namet, params, mixins, variants, shared, _checkLoc, _check);
     const bindData = new A.SLetrecBind(l, bn(l, blobId), dataExpr);
-    const bindDataPred = new A.SLetrecBind(l, b(l, A.makeCheckerName(name)),
+    const bindDataPred = new A.SLetrecBind(l, b(l, l, A.makeCheckerName(name)),
       new A.SDot(l, new A.SIdLetrec(l, blobId, true), name));
     let allBinds: A.LetrecBind[] = [bindDataPred, bindData];
     for (const v of variants) {
@@ -655,7 +656,7 @@ export class DesugarScopeVisitor extends DefaultMapVisitor {
   sFun(node: A.SFun): A.Expr {
     return rebuildFun(
       (l, name, params, args, ann, doc, body, checkLoc, check, blocky) =>
-        new A.SFun(l, name, params, args, ann, doc, body, checkLoc, check, blocky),
+        new A.SFun(l, node.nameL, name, params, args, ann, doc, body, checkLoc, check, blocky),
       this, node.l, node.name, node.params, node.args, node.ann, node.doc, node.body,
       node._checkLoc, node._check, node.blocky);
   }
@@ -1813,7 +1814,7 @@ export function resolveNames(p: A.Program, thismoduleUri: string, initialEnv: C.
         atoms = [atomEnv.atom, ...atoms];
       }
       const withParams = this.extend({ typeEnv: env });
-      const result = new A.SDataExpr(node.l, node.name, node.namet, [...atoms].reverse(),
+      const result = new A.SDataExpr(node.l, node.nameL, node.name, node.namet, [...atoms].reverse(),
         node.mixins.map((m) => m.visit(withParams)), node.variants.map((v) => v.visit(withParams)),
         node.sharedMembers.map((s) => s.visit(withParams)), node._checkLoc,
         node._check === undefined ? undefined : node._check.visit(withParams));

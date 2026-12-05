@@ -163,12 +163,12 @@ fun get-checks(stmts):
       | empty => empty
       | link(stmt, rest) =>
         cases(A.Expr) stmt:
-          | s-fun(l, name, _, _, _, _, _, _, _check, _) =>
+          | s-fun(l, _, name, _, _, _, _, _, _, _check, _) =>
             cases(Option) _check:
               | some(v) => link(check-info(l, "where: block for fun " + name + "(...)", v.visit(check-stmts-visitor), true), add-check(rest))
               | none => add-check(rest)
             end
-          | s-data(l, name, _, _, _, _, _, _check) =>
+          | s-data(l, _, name, _, _, _, _, _, _check) =>
             cases(Option) _check:
               | some(v) => link(check-info(l, name, v.visit(check-stmts-visitor), true), add-check(rest))
               | none => add-check(rest)
@@ -228,11 +228,11 @@ no-checks-visitor = A.default-map-visitor.{
     end
     A.s-block(l, new-stmts)
   end,
-  method s-fun(self, l, name, params, args, ann, doc, body, _, _, blocky):
-    A.s-fun(l, name, params, args, ann, doc, body, none, none, blocky)
+  method s-fun(self, l, name-l, name, params, args, ann, doc, body, _, _, blocky):
+    A.s-fun(l, name-l, name, params, args, ann, doc, body, none, none, blocky)
   end,
-  method s-data(self, l, name, params, mixins, variants, shared-members, _, _):
-    A.s-data(l, name, params, mixins, variants, shared-members, none, none)
+  method s-data(self, l, name-l, name, params, mixins, variants, shared-members, _, _):
+    A.s-data(l, name-l, name, params, mixins, variants, shared-members, none, none)
   end,
   method s-lam(self, l, name, params, args, ann, doc, body, _, _, blocky):
     A.s-lam(l, name, params, args, ann, doc, body, none, none, blocky)

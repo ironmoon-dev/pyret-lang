@@ -227,10 +227,10 @@ class NoChecksVisitor extends DefaultMapVisitor {
     return new A.SBlock(node.l, newStmts);
   }
   sFun(node: A.SFun): A.Expr {
-    return new A.SFun(node.l, node.name, node.params, node.args, node.ann, node.doc, node.body, undefined, undefined, node.blocky);
+    return new A.SFun(node.l, node.nameL, node.name, node.params, node.args, node.ann, node.doc, node.body, undefined, undefined, node.blocky);
   }
   sData(node: A.SData): A.Expr {
-    return new A.SData(node.l, node.name, node.params, node.mixins, node.variants, node.sharedMembers, undefined, undefined);
+    return new A.SData(node.l, node.nameL, node.name, node.params, node.mixins, node.variants, node.sharedMembers, undefined, undefined);
   }
   sLam(node: A.SLam): A.Expr {
     return new A.SLam(node.l, node.name, node.params, node.args, node.ann, node.doc, node.body, undefined, undefined, node.blocky);

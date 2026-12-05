@@ -391,6 +391,7 @@
           // (variant-constructor NAME variant-members)
           return {
             pos: pos(node.pos),
+            namePos: pos(node.kids[0].pos),
             name: symbol(node.kids[0]),
             args: tr(node.kids[1])
           }
@@ -399,24 +400,24 @@
           if (node.kids[1].value !== undefined) {
             // (data-variant PIPE NAME with)
             return RUNTIME.getField(ast, 's-singleton-variant')
-              .app(pos(node.pos), symbol(node.kids[1]), tr(node.kids[2]));
+              .app(pos(node.pos), pos(node.kids[1].pos), symbol(node.kids[1]), tr(node.kids[2]));
           } else {
             // (data-variant PIPE variant-constructor with)
             var constr = tr(node.kids[1])
             return RUNTIME.getField(ast, 's-variant')
-              .app(pos(node.pos), constr.pos, constr.name, constr.args, tr(node.kids[2]));
+              .app(pos(node.pos), constr.pos, constr.namePos, constr.name, constr.args, tr(node.kids[2]));
           }
         },
         'first-data-variant': function(node) {
           if (node.kids[0].value !== undefined) {
             // (first-data-variant NAME with)
             return RUNTIME.getField(ast, 's-singleton-variant')
-              .app(pos(node.pos), symbol(node.kids[0]), tr(node.kids[1]));
+              .app(pos(node.pos), pos(node.kids[0].pos), symbol(node.kids[0]), tr(node.kids[1]));
           } else {
             // (first-data-variant variant-constructor with)
             var constr = tr(node.kids[0])
             return RUNTIME.getField(ast, 's-variant')
-              .app(pos(node.pos), constr.pos, constr.name, constr.args, tr(node.kids[1]));
+              .app(pos(node.pos), constr.pos, constr.namePos, constr.name, constr.args, tr(node.kids[1]));
           }
         },
         'data-sharing': function(node) {
@@ -554,7 +555,7 @@
           }
           var checkRes = tr(node.kids[6]);
           return RUNTIME.getField(ast, 's-fun')
-            .app(pos(node.pos), symbol(node.kids[1]),
+            .app(pos(node.pos), pos(node.kids[1].pos), symbol(node.kids[1]),
                  header.tyParams,
                  header.args,
                  header.returnAnn,
@@ -567,7 +568,7 @@
           // (data-expr DATA NAME params COLON variant ... sharing-part check END)
           var checkRes = tr(node.kids[node.kids.length - 2]);
           return RUNTIME.getField(ast, 's-data')
-            .app(pos(node.pos), symbol(node.kids[1]), tr(node.kids[2]), empty,
+            .app(pos(node.pos), pos(node.kids[1].pos), symbol(node.kids[1]), tr(node.kids[2]), empty,
                  makeListTr(node.kids, 4, node.kids.length - 3),
                  tr(node.kids[node.kids.length - 3]),
                  checkRes[0], checkRes[1]);

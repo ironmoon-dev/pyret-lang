@@ -324,7 +324,7 @@ export class DefaultEnvMapVisitor<E, TE> extends PostScopeMapVisitor {
       newTypeEnv = this.bindHandlers.sParamBind(node.l, param, newTypeEnv);
     }
     const withParams = extendVisitor(this, { typeEnv: newTypeEnv });
-    return new A.SDataExpr(node.l, node.name, node.namet.visit(withParams), node.params,
+    return new A.SDataExpr(node.l, node.nameL, node.name, node.namet.visit(withParams), node.params,
       node.mixins.map((m: A.Expr) => m.visit(withParams)), node.variants.map((v: A.Variant) => v.visit(withParams)),
       node.sharedMembers.map((m: A.Member) => m.visit(withParams)), node._checkLoc, withParams.option(node._check));
   }

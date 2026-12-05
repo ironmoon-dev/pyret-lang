@@ -45,10 +45,10 @@ fun desugar-toplevel-types(stmts :: List<A.Expr>) -> List<A.Expr> block:
         rev-stmts := link(s, rev-stmts)
       | s-newtype(l, name, namet) =>
         rev-type-binds := link(A.s-newtype-bind(l, name, namet), rev-type-binds)
-      | s-data(l, name, params, mixins, variants, shared, _check-loc, _check) =>
+      | s-data(l, name-l, name, params, mixins, variants, shared, _check-loc, _check) =>
         namet = names.make-atom(name)
-        rev-type-binds := link(A.s-newtype-bind(l, A.s-name(l, name), namet), rev-type-binds)
-        rev-stmts := link(A.s-data-expr(l, name, namet, params, mixins, variants, shared, _check-loc, _check), rev-stmts)
+        rev-type-binds := link(A.s-newtype-bind(l, A.s-name(name-l, name), namet), rev-type-binds)
+        rev-stmts := link(A.s-data-expr(l, name-l, name, namet, params, mixins, variants, shared, _check-loc, _check), rev-stmts)
       | else =>
         rev-stmts := link(s, rev-stmts)
     end
@@ -113,7 +113,7 @@ fun weave-contracts(contracts, rev-binds) block:
   end
   fun fun-to-lam(bind):
     new-v = cases(A.Expr) bind.value:
-      | s-fun(l-fun, name, params, args, ret, doc, body, _check-loc, _check, blocky) =>
+      | s-fun(l-fun, _, name, params, args, ret, doc, body, _check-loc, _check, blocky) =>
         A.s-lam(l-fun, name, params, args, ret, doc, body, _check-loc, _check, blocky)
       | else => bind.value
     end
@@ -148,7 +148,7 @@ fun weave-contracts(contracts, rev-binds) block:
                 link(fun-to-lam(bind), acc)
               else:
                 cases(A.Expr) bind.value:
-                  | s-fun(l-fun, name, params, args, ret, doc, body, _check-loc, _check, blocky) =>
+                  | s-fun(l-fun, _, name, params, args, ret, doc, body, _check-loc, _check, blocky) =>
                     if not(args.all({(a): is-blank-contract(a.ann)}) and A.is-a-blank(ret)) block:
                       errors := link(C.contract-redefined(c.l, id-name, l-fun), errors)
                       link(fun-to-lam(bind), acc)
@@ -368,30 +368,30 @@ fun desugar-scope-block(stmts :: List<A.Expr>, binding-group :: BindingGroup) ->
           add-let-bind(binding-group, A.s-var-bind(l, bind, expr), rest-stmts)
         | s-rec(l, bind, expr) =>
           add-letrec-bind(binding-group, A.s-letrec-bind(l, bind, expr), rest-stmts)
-        | s-fun(l, name, params, args, ann, doc, body, _check-loc, _check, blocky) =>
+        | s-fun(l, name-l, name, params, args, ann, doc, body, _check-loc, _check, blocky) =>
           add-letrec-bind(binding-group, A.s-letrec-bind(
               l,
-              A.s-bind(l, false, A.s-name(l, name), A.a-blank),
+              A.s-bind(l, false, A.s-name(name-l, name), A.a-blank),
               # NOTE(Ben): deliberately keeping this as an s-fun;
               # it'll get turned into an s-lam in weave-contracts
               f
               ), rest-stmts)
-        | s-data-expr(l, name, namet, params, mixins, variants, shared, _check-loc, _check) =>
-          fun b(loc, id :: String): A.s-bind(loc, false, A.s-name(loc, id), A.a-blank) end
+        | s-data-expr(l, name-l, name, namet, params, mixins, variants, shared, _check-loc, _check) =>
+          fun b(loc, name-loc, id :: String): A.s-bind(loc, false, A.s-name(name-loc, id), A.a-blank) end
           fun bn(loc, n :: A.Name): A.s-bind(loc, false, n, A.a-blank) end
           fun variant-binds(data-blob-id, v):
             vname = v.name
             checker-name = A.make-checker-name(vname)
             get-part = A.s-dot(v.l, data-blob-id, _)
             [list:
-              A.s-letrec-bind(v.l, b(v.l, vname), get-part(vname)),
-              A.s-letrec-bind(v.l, b(v.l, checker-name), get-part(checker-name))
+              A.s-letrec-bind(v.l, b(v.l, v.name-l, vname), get-part(vname)),
+              A.s-letrec-bind(v.l, b(v.l, v.l, checker-name), get-part(checker-name))
             ]
           end
           blob-id = names.make-atom(name)
-          data-expr = A.s-data-expr(l, name, namet, params, mixins, variants, shared, _check-loc, _check)
+          data-expr = A.s-data-expr(l, name-l, name, namet, params, mixins, variants, shared, _check-loc, _check)
           bind-data = A.s-letrec-bind(l, bn(l, blob-id), data-expr)
-          bind-data-pred = A.s-letrec-bind(l, b(l, A.make-checker-name(name)), A.s-dot(l, A.s-id-letrec(l, blob-id, true), name))
+          bind-data-pred = A.s-letrec-bind(l, b(l, l, A.make-checker-name(name)), A.s-dot(l, A.s-id-letrec(l, blob-id, true), name))
           all-binds = for fold(acc from [list: bind-data-pred, bind-data], v from variants):
             variant-binds(A.s-id-letrec(v.l, blob-id, true), v) + acc
           end
@@ -564,8 +564,8 @@ desugar-scope-visitor = A.default-map-visitor.{
     end
     A.s-cases-branch(l, pat-loc, name, new-binds.reverse(), new-body)
   end,
-  method s-fun(self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
-    rebuild-fun(A.s-fun, self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky)
+  method s-fun(self, l, name-l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
+    rebuild-fun(A.s-fun(_, name-l, _, _, _, _, _, _, _, _, _), self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky)
   end,
   method s-lam(self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
     rebuild-fun(A.s-lam, self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky)
@@ -1610,7 +1610,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
       A.s-cases-branch(l, pat-loc, name, new-args, new-body)
     end,
     # s-singleton-cases-branch introduces no new bindings
-    method s-data-expr(self, l, name, namet, params, mixins, variants, shared-members, _check-loc, _check) block:
+    method s-data-expr(self, l, name-l, name, namet, params, mixins, variants, shared-members, _check-loc, _check) block:
       {env; atoms} = for fold(acc from { self.type-env; empty }, param from params):
         {env; atoms} = acc
         atom-env = make-atom-for(param, false, env, type-bindings,
@@ -1618,7 +1618,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
         { atom-env.env; link(atom-env.atom, atoms) }
       end
       with-params = self.{type-env: env}
-      result = A.s-data-expr(l, name, namet, atoms.reverse(),
+      result = A.s-data-expr(l, name-l, name, namet, atoms.reverse(),
         mixins.map(_.visit(with-params)), variants.map(_.visit(with-params)),
         shared-members.map(_.visit(with-params)), _check-loc, resolve-desugared-check(with-params, _check))
       datatypes.set-now(name, result)

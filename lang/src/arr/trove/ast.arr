@@ -692,6 +692,7 @@ data Expr:
     end
   | s-fun(
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       params :: List<Name>, # Type parameters
       args :: List<Bind>, # Value parameters
@@ -1108,6 +1109,7 @@ data Expr:
     end
   | s-data(
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       params :: List<Name>, # type params
       mixins :: List<Expr>,
@@ -1141,6 +1143,7 @@ data Expr:
     end
   | s-data-expr(
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       namet :: Name,
       params :: List<Name>, # type params
@@ -1599,6 +1602,7 @@ data Variant:
   | s-variant(
       l :: Loc,
       constr-loc :: Loc,
+      name-l :: Loc,
       name :: String,
       members :: List<VariantMember>,
       with-members :: List<Member>
@@ -1617,6 +1621,7 @@ data Variant:
     end
   | s-singleton-variant(
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       with-members :: List<Member>
     ) with:
@@ -2080,8 +2085,8 @@ default-map-visitor = {
     s-user-block(l, body.visit(self))
   end,
 
-  method s-fun(self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
-    s-fun(l, name, params, args.map(_.visit(self)), ann.visit(self), doc, body.visit(self), _check-loc, self.option(_check), blocky)
+  method s-fun(self, l, name-l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
+    s-fun(l, name-l, name, params, args.map(_.visit(self)), ann.visit(self), doc, body.visit(self), _check-loc, self.option(_check), blocky)
   end,
 
   method s-type(self, l :: Loc, name :: Name, params :: List<Name>, ann :: Ann):
@@ -2316,6 +2321,7 @@ default-map-visitor = {
   method s-data(
       self,
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       params :: List<Name>, # type params
       mixins :: List<Expr>,
@@ -2326,6 +2332,7 @@ default-map-visitor = {
     ):
     s-data(
         l,
+        name-l,
         name,
         params.map(_.visit(self)),
         mixins.map(_.visit(self)),
@@ -2338,6 +2345,7 @@ default-map-visitor = {
   method s-data-expr(
       self,
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       namet :: Name,
       params :: List<Name>, # type params
@@ -2349,6 +2357,7 @@ default-map-visitor = {
     ):
     s-data-expr(
         l,
+        name-l,
         name,
         namet.visit(self),
         params.map(_.visit(self)),
@@ -2420,19 +2429,21 @@ default-map-visitor = {
       self,
       l :: Loc,
       constr-loc :: Loc,
+      name-l :: Loc,
       name :: String,
       members :: List<VariantMember>,
       with-members :: List<Member>
     ):
-    s-variant(l, constr-loc, name, members.map(_.visit(self)), with-members.map(_.visit(self)))
+    s-variant(l, constr-loc, name-l, name, members.map(_.visit(self)), with-members.map(_.visit(self)))
   end,
   method s-singleton-variant(
       self,
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       with-members :: List<Member>
     ):
-    s-singleton-variant(l, name, with-members.map(_.visit(self)))
+    s-singleton-variant(l, name-l, name, with-members.map(_.visit(self)))
   end,
   method s-column-sort(self, l, column :: Name, direction :: ColumnSortOrder):
     s-column-sort(l, column.visit(self), direction)
@@ -2709,7 +2720,7 @@ default-iter-visitor = {
     body.visit(self)
   end,
 
-  method s-fun(self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
+  method s-fun(self, l, name-l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
     all(_.visit(self), params)
     and all(_.visit(self), args) and ann.visit(self) and body.visit(self) and self.option(_check)
   end,
@@ -2945,6 +2956,7 @@ default-iter-visitor = {
   method s-data(
       self,
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       params :: List<Name>, # type params
       mixins :: List<Expr>,
@@ -2962,6 +2974,7 @@ default-iter-visitor = {
   method s-data-expr(
       self,
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       namet :: Name,
       params :: List<Name>, # type params
@@ -3032,6 +3045,7 @@ default-iter-visitor = {
       self,
       l :: Loc,
       constr-loc :: Loc,
+      name-l :: Loc,
       name :: String,
       members :: List<VariantMember>,
       with-members :: List<Member>
@@ -3041,6 +3055,7 @@ default-iter-visitor = {
   method s-singleton-variant(
       self,
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       with-members :: List<Member>
       ):
@@ -3321,8 +3336,8 @@ dummy-loc-visitor = {
     s-user-block(dummy-loc, body.visit(self))
   end,
 
-  method s-fun(self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
-    s-fun(dummy-loc, name, params.map(_.visit(self)), args.map(_.visit(self)), ann.visit(self), doc, body.visit(self), if is-none(_check-loc): none else: some(dummy-loc) end, self.option(_check), blocky)
+  method s-fun(self, l, name-l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
+    s-fun(dummy-loc, dummy-loc, name, params.map(_.visit(self)), args.map(_.visit(self)), ann.visit(self), doc, body.visit(self), if is-none(_check-loc): none else: some(dummy-loc) end, self.option(_check), blocky)
   end,
 
   method s-type(self, l :: Loc, name :: Name, params :: List<Name>, ann :: Ann):
@@ -3550,6 +3565,7 @@ dummy-loc-visitor = {
   method s-data(
       self,
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       params :: List<Name>, # type params
       mixins :: List<Expr>,
@@ -3559,6 +3575,7 @@ dummy-loc-visitor = {
       _check :: Option<Expr>
     ):
     s-data(
+        dummy-loc,
         dummy-loc,
         name,
         params.map(_.visit(self)),
@@ -3572,6 +3589,7 @@ dummy-loc-visitor = {
   method s-data-expr(
       self,
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       namet :: String,
       params :: List<Name>, # type params
@@ -3582,6 +3600,7 @@ dummy-loc-visitor = {
       _check :: Option<Expr>
     ):
     s-data-expr(
+        dummy-loc,
         dummy-loc,
         name,
         namet.visit(self),
@@ -3654,19 +3673,21 @@ dummy-loc-visitor = {
       self,
       l :: Loc,
       constr-loc :: Loc,
+      name-l :: Loc,
       name :: String,
       members :: List<VariantMember>,
       with-members :: List<Member>
     ):
-    s-variant(dummy-loc, dummy-loc, name, members.map(_.visit(self)), with-members.map(_.visit(self)))
+    s-variant(dummy-loc, dummy-loc, dummy-loc, name, members.map(_.visit(self)), with-members.map(_.visit(self)))
   end,
   method s-singleton-variant(
       self,
       l :: Loc,
+      name-l :: Loc,
       name :: String,
       with-members :: List<Member>
     ):
-    s-singleton-variant(dummy-loc, name, with-members.map(_.visit(self)))
+    s-singleton-variant(dummy-loc, dummy-loc, name, with-members.map(_.visit(self)))
   end,
   method s-column-sort(self, l, column :: Name, direction :: ColumnSortOrder):
     s-column-sort(dummy-loc, column.visit(self), direction)

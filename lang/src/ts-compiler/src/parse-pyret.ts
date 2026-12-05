@@ -632,6 +632,7 @@ function translate(node: ParseNode, fileName: string): A.Program {
       // (variant-constructor NAME variant-members)
       return {
         pos: pos(node.pos),
+        namePos: pos(node.kids[0].pos),
         name: symbol(node.kids[0]),
         args: tr(node.kids[1])
       };
@@ -639,21 +640,21 @@ function translate(node: ParseNode, fileName: string): A.Program {
     'data-variant': function(node) {
       if (node.kids[1].value !== undefined) {
         // (data-variant PIPE NAME with)
-        return new A.SSingletonVariant(pos(node.pos), symbol(node.kids[1]), tr(node.kids[2]));
+        return new A.SSingletonVariant(pos(node.pos), pos(node.kids[1].pos), symbol(node.kids[1]), tr(node.kids[2]));
       } else {
         // (data-variant PIPE variant-constructor with)
         const constr = tr(node.kids[1]);
-        return new A.SVariant(pos(node.pos), constr.pos, constr.name, constr.args, tr(node.kids[2]));
+        return new A.SVariant(pos(node.pos), constr.pos, constr.namePos, constr.name, constr.args, tr(node.kids[2]));
       }
     },
     'first-data-variant': function(node) {
       if (node.kids[0].value !== undefined) {
         // (first-data-variant NAME with)
-        return new A.SSingletonVariant(pos(node.pos), symbol(node.kids[0]), tr(node.kids[1]));
+        return new A.SSingletonVariant(pos(node.pos), pos(node.kids[0].pos), symbol(node.kids[0]), tr(node.kids[1]));
       } else {
         // (first-data-variant variant-constructor with)
         const constr = tr(node.kids[0]);
-        return new A.SVariant(pos(node.pos), constr.pos, constr.name, constr.args, tr(node.kids[1]));
+        return new A.SVariant(pos(node.pos), constr.pos, constr.namePos, constr.name, constr.args, tr(node.kids[1]));
       }
     },
     'data-sharing': function(node) {
@@ -775,7 +776,7 @@ function translate(node: ParseNode, fileName: string): A.Program {
         throwParseErrorBadFunHeader(pos2(node.kids[0].pos, node.kids[3].pos), header.lparenPos);
       }
       const checkRes = tr(node.kids[6]);
-      return new A.SFun(pos(node.pos), symbol(node.kids[1]),
+      return new A.SFun(pos(node.pos), pos(node.kids[1].pos), symbol(node.kids[1]),
         header.tyParams,
         header.args,
         header.returnAnn,
@@ -787,7 +788,7 @@ function translate(node: ParseNode, fileName: string): A.Program {
     'data-expr': function(node) {
       // (data-expr DATA NAME params COLON variant ... sharing-part check END)
       const checkRes = tr(node.kids[node.kids.length - 2]);
-      return new A.SData(pos(node.pos), symbol(node.kids[1]), tr(node.kids[2]), [],
+      return new A.SData(pos(node.pos), pos(node.kids[1].pos), symbol(node.kids[1]), tr(node.kids[2]), [],
         makeListTr(node.kids, 4, node.kids.length - 3),
         tr(node.kids[node.kids.length - 3]),
         checkRes[0], checkRes[1]);
