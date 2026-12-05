@@ -10,6 +10,7 @@ import pathlib as P
 
 fun mockable-url-locator(fetch):
     lam(url, globals):
+        var source = nothing
         var ast = nothing
         {
             url: url,
@@ -17,15 +18,18 @@ fun mockable-url-locator(fetch):
             method get-uncached(self): none end,
             method get-modified-time(self): time-now() end,
             method get-options(self, options): options end,
-            method get-module(self) block:
-                when ast == nothing block:
-                    result = fetch.fetch(self.url)
-                    cases(E.Either) result:
-                        | left(str) =>
-                          ast := CL.pyret-ast(PP.surface-parse(str, self.url))
-                        | right(err) =>
-                          raise("Error fetching " + self.url + ": " + err)
+            method get-source(self) block:
+                when source == nothing:
+                    cases(E.Either) fetch.fetch(self.url):
+                        | left(str) => source := str
+                        | right(err) => raise("Error fetching " + self.url + ": " + err)
                     end
+                end
+                source
+            end,
+            method get-module(self) block:
+                when ast == nothing:
+                    ast := CL.pyret-ast(PP.surface-parse(self.get-source(), self.url))
                 end
                 ast
             end,

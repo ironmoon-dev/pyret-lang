@@ -14,6 +14,7 @@ const-dict = BL.const-dict
 fun make-jsfile-locator(path):
   raw = B.builtin-raw-locator(path)
   {
+    method get-source(_): raw.get-raw-compiled() end,
     method get-uncached(_): none end,
     method needs-compile(_, _): false end,
     method get-modified-time(self):
