@@ -248,12 +248,12 @@ fun default-env-map-visitor<a, c>(
     method s-singleton-cases-branch(self, l, pat-loc, name, body):
       A.s-singleton-cases-branch(l, pat-loc, name, body.visit(self))
     end,
-    method s-data-expr(self, l, name, namet, params, mixins, variants, shared-members, _check-loc, _check):
+    method s-data-expr(self, l, name-l, name, namet, params, mixins, variants, shared-members, _check-loc, _check):
       new-type-env = for lists.fold(acc from self.type-env, param from params):
         bind-handlers.s-param-bind(l, param, acc)
       end
       with-params = self.{type-env: new-type-env}
-      A.s-data-expr(l, name, namet.visit(with-params), params,
+      A.s-data-expr(l, name-l, name, namet.visit(with-params), params,
         mixins.map(_.visit(with-params)), variants.map(_.visit(with-params)),
         shared-members.map(_.visit(with-params)), _check-loc, with-params.option(_check))
     end,
@@ -369,7 +369,7 @@ fun default-env-iter-visitor<a, c>(
       and body.visit(self.{env: args-env})
     end,
     # s-singleton-cases-branch introduces no new bindings, so default visitor is fine
-    method s-data-expr(self, l, name, namet, params, mixins, variants, shared-members, _check-loc, _check):
+    method s-data-expr(self, l, name-l, name, namet, params, mixins, variants, shared-members, _check-loc, _check):
       new-type-env = for lists.fold(acc from self.type-env, param from params):
         bind-handlers.s-param-bind(l, param, acc)
       end
@@ -1130,7 +1130,7 @@ fun get-named-provides(resolved :: CS.NameResolution, uri :: URI, compile-env ::
 
   fun data-expr-to-datatype(exp :: A.Expr % (is-s-data-expr)) -> T.DataType:
     cases(A.Expr) exp:
-      | s-data-expr(l, name, _, params, _, variants, shared-members, _, _) =>
+      | s-data-expr(l, _, name, _, params, _, variants, shared-members, _, _) =>
 
         tvars = for map(tvar from params):
           T.t-var(tvar, l, false)
@@ -1138,13 +1138,13 @@ fun get-named-provides(resolved :: CS.NameResolution, uri :: URI, compile-env ::
 
         tvariants = for map(tv from variants):
           cases(A.Variant) tv:
-            | s-variant(l2, constr-loc, vname, members, with-members) =>
+            | s-variant(l2, constr-loc, _, vname, members, with-members) =>
               T.t-variant(
                 vname,
                 v-members-to-t-members(members),
                 members-to-t-members(with-members),
                 l2)
-            | s-singleton-variant(l2, vname, with-members) =>
+            | s-singleton-variant(l2, _, vname, with-members) =>
               T.t-singleton-variant(
                 vname,
                 members-to-t-members(with-members),
@@ -1590,7 +1590,7 @@ fun get-fun-hover-info(expr :: A.Expr, visitor) -> {String; A.Ann}:
   cases(A.Expr) expr:
     | s-lam(_, _, tparams, params, ann, doc, _, _, _, _) =>
       {doc; piece-into-arrow(params, ann).visit(tparam-visitor(tparams))}
-    | s-fun(_, _, tparams, _, params, ann, doc, _, _, _, _) =>
+    | s-fun(_, _, _, tparams, params, ann, doc, _, _, _, _) =>
       {doc; piece-into-arrow(params, ann).visit(tparam-visitor(tparams))}
     | s-method(_, _, tparams, params, ann, doc, _, _, _, _) =>
       {doc; piece-into-arrow(params, ann).visit(tparam-visitor(tparams))}

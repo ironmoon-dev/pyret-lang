@@ -456,7 +456,7 @@ fun _checking(e :: Expr, expect-type :: Type, top-level :: Boolean, context :: C
           end)
         | s-user-block(l, body) =>
           raise("s-user-block should have already been desugared")
-        | s-fun(l, name, params, args, ann, doc, body, _check-loc, _check, blocky) =>
+        | s-fun(l, _, name, params, args, ann, doc, body, _check-loc, _check, blocky) =>
           raise("s-fun should have already been desugared")
         | s-type(l, name, params, ann) =>
           raise("checking for s-type not implemented")
@@ -629,9 +629,9 @@ fun _checking(e :: Expr, expect-type :: Type, top-level :: Boolean, context :: C
           check-synthesis(e, expect-type, top-level, context)
         | s-bracket(l, obj, field) =>
           raise("checking for s-bracket not implemented")
-        | s-data(l, name, params, mixins, variants, shared-members, _check-loc, _check) =>
+        | s-data(l, _, name, params, mixins, variants, shared-members, _check-loc, _check) =>
           raise("s-data should have already been desugared")
-        | s-data-expr(l, name, namet, params, mixins, variants, shared-members, _check-loc, _check) =>
+        | s-data-expr(l, _, name, namet, params, mixins, variants, shared-members, _check-loc, _check) =>
           raise("s-data-expr should have been handled by s-letrec")
         | s-for(l, iterator, bindings, ann, body) =>
           raise("s-for should have already been desugared")
@@ -722,7 +722,7 @@ fun _synthesis(e :: Expr, top-level :: Boolean, context :: Context) -> TypingRes
       end)
     | s-user-block(l, body) =>
       raise("s-user-block should have already been desugared")
-    | s-fun(l, name, params, args, ann, doc, body, _check-loc, _check, blocky) =>
+    | s-fun(l, _, name, params, args, ann, doc, body, _check-loc, _check, blocky) =>
       raise("s-fun should have already been desugared")
     | s-type(l, name, params, ann) =>
       raise("synthesis for s-type not implemented")
@@ -922,9 +922,9 @@ fun _synthesis(e :: Expr, top-level :: Boolean, context :: Context) -> TypingRes
       end)
     | s-bracket(l, obj, field) =>
       raise("synthesis for s-bracket not implemented")
-    | s-data(l, name, params, mixins, variants, shared-members, _check-loc, _check) =>
+    | s-data(l, _, name, params, mixins, variants, shared-members, _check-loc, _check) =>
       raise("s-data should have already been desugared")
-    | s-data-expr(l, name, namet, params, mixins, variants, shared-members, _check-loc, _check) =>
+    | s-data-expr(l, _, name, namet, params, mixins, variants, shared-members, _check-loc, _check) =>
       raise("s-data-expr should have been handled by s-letrec")
     | s-for(l, iterator, bindings, ann, body, blocky) =>
       raise("s-for should have already been desugared")
@@ -1014,7 +1014,7 @@ fun handle-datatype(data-type-bind :: A.LetrecBind, bindings :: List<A.LetrecBin
 context :: Context) -> FoldResult<List<A.LetrecBind>>:
   data-expr = data-type-bind.value
   cases(Expr) data-expr:
-    | s-data-expr(l, name, namet, params, mixins, variants, fields, _check-loc, _check) =>
+    | s-data-expr(l, _, name, namet, params, mixins, variants, fields, _check-loc, _check) =>
       shadow context = context.add-level()
       brander-type = t-name(local, namet, l, false)
       t-vars = params.map(t-var(_, l, false))
@@ -1182,7 +1182,7 @@ end
 
 fun collect-variant-constructor(variant :: A.Variant, context :: Context) -> FoldResult<TypeVariant>:
   cases(A.Variant) variant:
-    | s-variant(l, constr-loc, name, members, with-members) =>
+    | s-variant(l, constr-loc, _, name, members, with-members) =>
       fun process-member(member, shadow context):
         wrap = cases(A.VariantMemberType) member.member-type:
           | s-normal => lam(x): x.set-loc(member.l) end
@@ -1205,14 +1205,14 @@ fun collect-variant-constructor(variant :: A.Variant, context :: Context) -> Fol
       end, members, context, empty).bind(lam(type-members, shadow context):
         fold-result(t-variant(name, type-members, [string-dict: ], l), context)
       end)
-    | s-singleton-variant(l, name, with-members) =>
+    | s-singleton-variant(l, _, name, with-members) =>
       fold-result(t-singleton-variant(name, [string-dict: ], l), context)
   end
 end
 
 fun collect-variant(variant :: A.Variant, context :: Context) -> FoldResult<TypeVariant>:
   cases(A.Variant) variant:
-    | s-variant(l, constr-loc, name, members, with-members) =>
+    | s-variant(l, constr-loc, _, name, members, with-members) =>
       fun process-member(member, shadow context):
         wrap = cases(A.VariantMemberType) member.member-type:
           | s-normal => lam(x): x.set-loc(member.l) end
@@ -1238,7 +1238,7 @@ fun collect-variant(variant :: A.Variant, context :: Context) -> FoldResult<Type
           fold-result(type-variant, context)
         end)
       end)
-    | s-singleton-variant(l, name, with-members) =>
+    | s-singleton-variant(l, _, name, with-members) =>
       collect-members(with-members, true, context).bind(lam(type-with-members, shadow context):
         type-variant = t-singleton-variant(name, type-with-members, l)
         fold-result(type-variant, context)
@@ -1725,7 +1725,7 @@ fun collect-letrec-bindings(binds :: List<A.LetrecBind>, top-level :: Boolean, c
       | link(first-bind, rest-binds) =>
         first-value = first-bind.value
         cases(Expr) first-value:
-          | s-data-expr(_, _, _, _, _, variants, _, _, _) =>
+          | s-data-expr(_, _, _, _, _, _, variants, _, _, _) =>
             num-data-binds = (2 * variants.length()) + 1
             split-list = split-at(num-data-binds, rest-binds)
             data-binds = split-list.prefix

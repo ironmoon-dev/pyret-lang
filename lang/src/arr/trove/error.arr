@@ -1155,9 +1155,9 @@ data RuntimeError:
       fun locs-from-constructor-ast(ast):
         # TODO: something clever for definitions with zero parameters
         cases(Any) ast:
-          | s-variant(l, constr-loc, _, members, _) =>
+          | s-variant(l, constr-loc, _, _, members, _) =>
             {members.map(_.l); constr-loc}
-          | s-singleton-variant(l, name, with-members) =>
+          | s-singleton-variant(l, _, name, with-members) =>
             # We really need a `constr-loc` equivalent for `s-singleton-variant`.
             {nothing;
               maybe-first(with-members)
@@ -1370,7 +1370,7 @@ data RuntimeError:
       fun locs-from-constructor-ast(ast):
         # TODO: something clever for definitions with zero parameters
         cases(Any) ast:
-          | s-variant(l, constr-loc, _, members, _) =>
+          | s-variant(l, constr-loc, _, _, members, _) =>
             {members.map(_.l); constr-loc}
         end
       end
@@ -1536,7 +1536,7 @@ data RuntimeError:
       fun locs-from-definition-ast(ast):
         # TODO: something clever for definitions with zero parameters
         cases(Any) ast:
-          | s-variant(l, constr-loc, _, members, _) =>
+          | s-variant(l, constr-loc, _, _, members, _) =>
             {members.map(_.l); constr-loc}
         end
       end
@@ -1762,7 +1762,7 @@ data RuntimeError:
             {[ED.locs: l, r].filter(is-underscore).map(_.l);
               self.fun-def-loc}
           | s-app(_, _, args) => {args.filter(is-underscore).map(_.l); self.fun-def-loc}
-          | s-fun(l, _, _, args, _, _, b, _, _, _) => {args.map(_.l); l.upto(b.l)}
+          | s-fun(l, _, _, _, args, _, _, b, _, _, _) => {args.map(_.l); l.upto(b.l)}
           | s-lam(l, _, _, args, _, _, b, _, _, _) => {args.map(_.l); l.upto(b.l)}
           | s-method(l, _, _, args, _, _, b, _, _, _) => {args.map(_.l); l.upto(b.l)}
           | s-method-field(l, _, _, args, _, _, b, _, _, _) => {args.map(_.l); l.upto(b.l)}

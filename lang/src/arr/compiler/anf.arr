@@ -203,7 +203,7 @@ fun anf(e :: A.Expr, k :: ANFCont) -> N.AExpr:
       end
       anf(A.s-let-expr(l, let-binds, A.s-block(l, assigns + [list: body]), true), k)
 
-    | s-data-expr(l, data-name, data-name-t, params, mixins, variants, shared, _check-loc, _check) =>
+    | s-data-expr(l, _, data-name, data-name-t, params, mixins, variants, shared, _check-loc, _check) =>
       fun anf-member(member :: A.VariantMember):
         cases(A.VariantMember) member:
           | s-variant-member(l2, typ, b) =>
@@ -220,7 +220,7 @@ fun anf(e :: A.Expr, k :: ANFCont) -> N.AExpr:
       end
       fun anf-variant(v :: A.Variant, kv :: (N.AVariant -> N.AExpr)):
         cases(A.Variant) v:
-          | s-variant(l2, constr-loc, vname, members, with-members) =>
+          | s-variant(l2, constr-loc, _, vname, members, with-members) =>
             with-exprs = with-members.map(get-value)
             anf-name-rec(with-exprs, "anf_variant_member", lam(ts):
                 new-fields = for map2(f from with-members, t from ts):
@@ -228,7 +228,7 @@ fun anf(e :: A.Expr, k :: ANFCont) -> N.AExpr:
                   end
                 kv(N.a-variant(l2, constr-loc, vname, members.map(anf-member), new-fields))
               end)
-          | s-singleton-variant(l2, vname, with-members) =>
+          | s-singleton-variant(l2, _, vname, with-members) =>
             with-exprs = with-members.map(get-value)
             anf-name-rec(with-exprs, "anf_singleton_variant_member", lam(ts):
                 new-fields = for map2(f from with-members, t from ts):
