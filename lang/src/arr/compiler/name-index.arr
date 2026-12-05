@@ -11,35 +11,6 @@ data NameSite:
   | use-site(l :: A.Loc, atom :: A.Name)
 end
 
-fun before(a :: NameSite, b :: NameSite) -> Boolean:
-  doc: ```
-       Start first, then the longer span, so a site comes before every site it
-       holds; then the atom, so a repeated site is next to its repeat.
-       ```
-  ask:
-    | a.l.before(b.l) then: true
-    | b.l.before(a.l) then: false
-    | a.l.end-char <> b.l.end-char then: a.l.end-char > b.l.end-char
-    | otherwise: a.atom.key() < b.atom.key()
-  end
-end
-
-fun drops(a :: NameSite, b :: NameSite) -> {Boolean; Boolean}:
-  doc: ```
-       Which of two neighbouring, distinct sites (a before b) stay out of the
-       lookup. The one holding the other goes: a function's, a data type's or
-       a generated name's binding takes its whole construct's loc. Equal spans
-       (so different atoms) and partial overlaps both go. A site overlapping
-       any later site overlaps the next one, so the sites left never overlap.
-       ```
-  ask:
-    | b.l.start-char >= a.l.end-char then: {false; false}
-    | a.l == b.l then: {true; true}
-    | a.l.contains(b.l) then: {true; false}
-    | otherwise: {true; true}
-  end
-end
-
 data NameIndex:
   | name-index(
       sites :: RawArray<NameSite>,
@@ -47,9 +18,9 @@ data NameIndex:
 sharing:
   method atom-at(self, point :: S.Srcloc) -> Option<A.Name>:
     doc: ```
-         The atom of the lookup site holding point, its end included, as a
-         cursor just after a name is on it; where one site ends and the next
-         starts, the next.
+         The atom of the site holding point, its end included, as a cursor
+         just after a name is on it; where one site ends and the next starts,
+         the next.
          ```
     fun last-starting-by(lo, hi):
       if lo >= hi: lo - 1
@@ -68,7 +39,7 @@ sharing:
     end
   end,
   method sites-of(self, atom :: A.Name) -> List<A.Loc>:
-    doc: "The locs of the atom's lookup sites, in source order."
+    doc: "The locs of the atom's written sites, in source order."
     for L.filter-map(s from raw-array-to-list(self.sites)):
       if s.atom.key() == atom.key(): some(s.l) else: none end
     end
@@ -77,31 +48,39 @@ end
 
 fun make-name-index(sites :: List<NameSite>) -> NameIndex:
   doc: ```
-       Sorts the sites (see before), keeping one of each repeated (loc, atom)
-       and none whose loc isn't a srcloc, and leaves out of the lookup the
-       sites drops picks, so no two lookup sites overlap. Definitions keep
-       every binding site.
+       The lookup holds each site at a written srcloc once, in source order,
+       and raises if two of them overlap. Definitions hold the locs of every
+       binding site at a srcloc, synthetic ones included.
        ```
-  sorted = sites
-    .filter(lam(s): S.is-srcloc(s.l) end)
-    .sort-by(before, same-site)
-  distinct = for fold(acc from empty, s from sorted):
-    if is-link(acc) and same-site(acc.first, s): acc else: link(s, acc) end
+  located = in-source-order(sites.filter(lam(s): S.is-srcloc(s.l) end))
+  lookup = for fold(acc from empty, s from located.filter(lam(s): not(s.l.synthetic) end)):
+    cases(List) acc:
+      | empty => [list: s]
+      | link(last, _) =>
+        if same-site(last, s): acc
+        else if s.l.before(last.l.at-end()): raise(overlapping-sites(last, s))
+        else: link(s, acc)
+        end
+    end
   end.reverse()
-  pair-drops = cases(List) distinct:
-    | empty => empty
-    | link(_, rest) => L.map2(drops, distinct, rest)
-  end
-  out-by-next = pair-drops.map(lam(p): p.{0} end) + [list: false]
-  out-by-previous = link(false, pair-drops.map(lam(p): p.{1} end))
-  kept = for L.fold3(acc from empty, s from distinct, by-next from out-by-next, by-previous from out-by-previous):
-    if by-next or by-previous: acc else: link(s, acc) end
-  end
-  definitions = for fold(defs from [SD.string-dict:], s from distinct.filter(is-binding-site)):
+  definitions = for fold(defs from [SD.string-dict:], s from located.filter(is-binding-site)):
     k = s.atom.key()
-    defs.set(k, defs.get(k).or-else(empty) + [list: s.l])
+    locs = defs.get(k).or-else(empty)
+    if locs.member(s.l): defs else: defs.set(k, locs + [list: s.l]) end
   end
-  name-index(raw-array-from-list(kept.reverse()), definitions)
+  name-index(raw-array-from-list(lookup), definitions)
+end
+
+data NameIndexError:
+  | overlapping-sites(first :: NameSite, second :: NameSite)
+end
+
+fun in-source-order(sites :: List<NameSite>) -> List<NameSite>:
+  doc: ```
+       A merge sort by start. List.sort-by pivots on its first element, so on
+       sites recorded in (reverse) source order it is quadratic.
+       ```
+  sites.stable-sort-by(lam(a, b): a.l.before(b.l) end, lam(a, b): a.l.start-char == b.l.start-char end)
 end
 
 fun same-site(a :: NameSite, b :: NameSite) -> Boolean:

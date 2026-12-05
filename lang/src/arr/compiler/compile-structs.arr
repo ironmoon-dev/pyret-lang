@@ -152,7 +152,7 @@ data NameResolution:
       ast :: A.Program,
       errors :: List<CompileError>,
       env :: ComputedEnvironment,
-      name-index :: NI.NameIndex
+      name-sites :: List<NI.NameSite>
      )
 end
 

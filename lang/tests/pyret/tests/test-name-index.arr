@@ -47,102 +47,70 @@ check "a point outside every site finds nothing":
   NI.empty-index.atom-at(pt(1, 0, 0)) is none
 end
 
-check "definitions hold each atom's binding sites in source order, in the lookup or not":
+check "definitions hold each atom's binding sites in source order, synthetic ones included":
   index = NI.make-name-index(sites)
   index.definitions.get(foo.key()) is some([list: foo-bind])
   index.definitions.get(x.key()) is some([list: x-bind])
   index.definitions.get(print-global.key()) is none
   contract-name = at(1, 0, 0, 3, 3)
-  whole-line = at(1, 0, 0, 24, 24)
-  g = A.s-atom("g", 3)
-  more = NI.make-name-index(link(NI.binding-site(contract-name, foo), link(NI.binding-site(whole-line, g), sites)))
+  is-foo = A.s-atom("is-foo", 3)
+  more = NI.make-name-index(sites + [list:
+      NI.binding-site(contract-name, foo),
+      NI.binding-site(foo-bind.as-synthetic(), is-foo)])
   more.definitions.get(foo.key()) is some([list: contract-name, foo-bind])
-  more.definitions.get(g.key()) is some([list: whole-line])
+  more.definitions.get(is-foo.key()) is some([list: foo-bind.as-synthetic()])
+  more.atom-at(pt(1, 5, 5)) is some(foo)
 end
 
-check "repeated sites count once, and sites without a srcloc not at all":
+check "repeated sites count once; synthetic sites and sites without a srcloc stay out of the lookup":
   index = NI.make-name-index(sites + [list:
       NI.use-site(x-use, x),
+      NI.use-site(x-use.as-synthetic(), foo),
       NI.use-site(S.builtin("generated"), foo)])
   index.sites-of(x) is [list: x-bind, x-use]
   index.sites-of(foo) is [list: foo-bind, foo-use]
 end
 
-atoms = [list: A.s-atom("a", 10), A.s-atom("b", 11), A.s-atom("c", 12)]
-
-fun random-site() -> NI.NameSite:
-  start = num-random(30)
-  stop = start + 1 + num-random(10)
-  NI.use-site(at(1, start, start, stop, stop), atoms.get(num-random(3)))
+check "overlapping written sites raise":
+  NI.make-name-index([list: NI.use-site(at(1, 0, 0, 5, 5), foo), NI.use-site(at(1, 3, 3, 8, 8), x)])
+    raises-satisfies NI.is-overlapping-sites
+  NI.make-name-index([list: NI.use-site(at(1, 0, 0, 5, 5), foo), NI.use-site(at(1, 0, 0, 5, 5), x)])
+    raises-satisfies NI.is-overlapping-sites
 end
 
-fun overlap(s :: NI.NameSite, t :: NI.NameSite) -> Boolean:
-  (s.l.start-char < t.l.end-char) and (t.l.start-char < s.l.end-char)
-end
-
-fun strictly-holds(outer :: NI.NameSite, inner :: NI.NameSite) -> Boolean:
-  (outer.l <> inner.l)
-    and (outer.l.start-char <= inner.l.start-char)
-    and (inner.l.end-char <= outer.l.end-char)
-end
-
-fun random-nested-sites() -> List<NI.NameSite>:
-  doc: "Sites that pairwise nest or are apart, as AST locs are; some share a span with another atom."
+fun random-apart-sites() -> List<NI.NameSite>:
+  doc: "Sites in source order, each starting at or after the previous one's end."
   for fold(acc from empty, i from range(0, 12)):
-    s = random-site()
-    if acc.all(lam(t): not(overlap(s, t)) or strictly-holds(s, t) or strictly-holds(t, s) or (s.l == t.l) end):
-      if num-random(4) == 0: link(NI.use-site(s.l, atoms.get(num-random(3))), link(s, acc))
-      else: link(s, acc)
-      end
-    else: acc
-    end
-  end
+    start = cases(List) acc: | empty => 0 | link(last, _) => last.l.end-char end + num-random(3)
+    stop = start + 1 + num-random(4)
+    link(NI.use-site(at(1, start, start, stop, stop), A.s-atom("a", i)), acc)
+  end.reverse()
 end
 
-fun lookup-spec(given :: List<NI.NameSite>, p :: Number) -> Option<A.Name>:
-  doc: ```
-       The atom of the site holding p, its end included, among the sites that
-       every other site misses or strictly holds; of two such, the later one.
-       ```
-  fun same(s, t): (s.l == t.l) and (s.atom == t.atom) end
-  in-lookup = for filter(s from given):
-    given.all(lam(t): same(s, t) or not(overlap(s, t)) or strictly-holds(t, s) end)
-  end
-  holding = in-lookup.filter(lam(s): (s.l.start-char <= p) and (p <= s.l.end-char) end)
-  for fold(found from none, s from holding):
-    cases(Option) found:
-      | none => some(s)
-      | some(f) => if s.l.start-char > f.l.start-char: some(s) else: found end
-    end
-  end.and-then(_.atom)
-end
-
-check "the lookup holds just the sites every other site misses or strictly holds":
+check "atom-at is the last site starting at or before the point, if it holds the point":
   num-random-seed(1307)
-  wrong = for L.filter-map(i from range(0, 300)):
-    given = random-nested-sites()
-    index = NI.make-name-index(given)
-    points = range(0, 41).filter(lam(p): index.atom-at(pt(1, p, p)) <> lookup-spec(given, p) end)
+  wrong = for L.filter-map(i from range(0, 200)):
+    given = random-apart-sites()
+    index = NI.make-name-index(given.reverse())
+    fun spec(p):
+      holding = given.filter(lam(s): (s.l.start-char <= p) and (p <= s.l.end-char) end)
+      cases(List) holding.reverse():
+        | empty => none
+        | link(s, _) => some(s.atom)
+      end
+    end
+    points = range(0, 70).filter(lam(p): index.atom-at(pt(1, p, p)) <> spec(p) end)
     if is-empty(points): none else: some({given; points}) end
   end
   wrong is empty
 end
 
-check "no two lookup sites overlap, whatever the sites":
-  num-random-seed(1308)
-  wrong = for L.filter-map(i from range(0, 300)):
-    kept = raw-array-to-list(NI.make-name-index(range(0, 12).map(lam(j): random-site() end)).sites)
-    clashes = kept.filter(lam(s): kept.any(lam(t): (s <> t) and overlap(s, t) end) end)
-    if is-empty(clashes): none else: some(clashes) end
-  end
-  wrong is empty
-end
 fun resolved-index(lines :: List<String>) -> NI.NameIndex block:
   cache = CLI.make-in-memory-cache()
   locator = C.string-to-named-locator(lines.join-str("\n"), "name-index-test")
   worklist = CL.compile-worklist(CLI.module-finder, locator, CLI.default-test-context)
   CL.compile-program(worklist, CS.default-compile-options.{cache-manager: cache, query: true})
-  cache.get-named-result(locator.uri()).value.name-index
+  NI.make-name-index(cache.get-named-result(locator.uri()).value.name-sites)
 end
 
 fun point-in(lines :: List<String>, line :: Number, col :: Number) -> S.Srcloc:
@@ -200,4 +168,28 @@ check "provided names are uses":
   name-at(index, point-in(prog, 1, 13)) is some("f")
   name-at(index, point-in(prog, 2, 21)) is some("T")
   spans-of-name-at(index, point-in(prog, 2, 21)) is [list: {2; 21; 22}, {3; 5; 6}]
+end
+
+check "a variant's derived name is a use where written and synthetic where defined":
+  prog = [list:
+      "data Shape:",
+      "  | circle(r)",
+      "end",
+      "is-circle(circle(1))"]
+  index = resolved-index(prog)
+  name-at(index, point-in(prog, 2, 4)) is some("circle")
+  name-at(index, point-in(prog, 4, 0)) is some("is-circle")
+  is-circle = index.atom-at(point-in(prog, 4, 0)).value
+  index.sites-of(is-circle).map(lam(l): {l.start-line; l.start-column} end) is [list: {4; 0}]
+  index.definitions.get-value(is-circle.key()).map(lam(l): {l.start-line; l.start-column; l.synthetic} end)
+    is [list: {2; 4; true}]
+end
+
+check "names an include brings in have no written site":
+  prog = [list:
+      "include timing",
+      "f = time-value"]
+  index = resolved-index(prog)
+  name-at(index, point-in(prog, 1, 2)) is none
+  name-at(index, point-in(prog, 2, 4)) is some("time-value")
 end
