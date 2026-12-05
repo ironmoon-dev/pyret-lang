@@ -12,9 +12,10 @@
   - `sha.sha256(uri)` is node crypto's sha256 hex digest of the UTF-8 uri
     (verified byte-identical against the existing compiled output:
     _96cdfee8...__N == sha256("file:///tmp/ptest/hello.arr")).
-  - `js-ids`/`effective-ids` are module-level mutable caches in the Pyret
-    source (they persist across compile-module calls within one process,
-    while `js-names` IS reset per module); mirrored exactly here.
+  - `js-ids`/`effective-ids` are module-level tables in the Pyret source,
+    reset with `js-names` at the start of every compile-module call, so a
+    module's names never depend on the modules compiled before it;
+    mirrored exactly here.
   - Key-ORDER canonicalization: every site where emitted code depends on
     dict/set iteration order sorts keys first, matching sorts added to the
     Pyret compiler (anf-loop-compiler.arr clMapSd / compileFunBody vars /
@@ -2711,6 +2712,8 @@ export function compileModule(
   env: CS.CompileEnvironment
 ): Map<string, J.JExprT> {
   jsNames.reset();
+  jsIds.clear();
+  effectiveIds.clear();
   // NOTE(ordering): Pyret's freevars.unfreeze() re-orders keys into hash
   // trie order; this copy keeps the Map's insertion order. See header, site 3.
   const freevars = new Map(freevarsIn);

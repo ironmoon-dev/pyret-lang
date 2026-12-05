@@ -130,8 +130,8 @@ data Dispatches:
 end
 
 js-names = A.MakeName(0)
-js-ids = D.make-mutable-string-dict()
-effective-ids = D.make-mutable-string-dict()
+var js-ids = D.make-mutable-string-dict()
+var effective-ids = D.make-mutable-string-dict()
 fun fresh-id(id :: A.Name) -> A.Name:
   base-name = if A.is-s-type-global(id): id.tosourcestring() else: id.toname() end
   no-hyphens = string-replace(base-name, "-", "$")
@@ -2290,6 +2290,8 @@ end
 
 fun compile-module(self, l, prog-provides, imports-in, prog, freevars, provides, env) block:
   js-names.reset()
+  js-ids := D.make-mutable-string-dict()
+  effective-ids := D.make-mutable-string-dict()
   shadow freevars = freevars.unfreeze()
 
   imports = imports-in.filter(A.is-s-import).sort-by(
