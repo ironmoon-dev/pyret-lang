@@ -11,25 +11,14 @@ data NameSite:
   | use-site(l :: A.Loc, atom :: A.Name)
 end
 
-fun starts-by(l :: A.Loc, line :: Number, col :: Number) -> Boolean:
-  (l.start-line < line) or ((l.start-line == line) and (l.start-column <= col))
-end
-
-fun ends-by(l :: A.Loc, line :: Number, col :: Number) -> Boolean:
-  (l.end-line > line) or ((l.end-line == line) and (l.end-column >= col))
-end
-
-fun holds(outer :: A.Loc, inner :: A.Loc) -> Boolean:
-  (outer.start-char <= inner.start-char) and (inner.end-char <= outer.end-char)
-end
-
 fun before(a :: NameSite, b :: NameSite) -> Boolean:
   doc: ```
        Start first, then the longer span, so a site comes before every site it
        holds; then the atom, so a repeated site is next to its repeat.
        ```
   ask:
-    | a.l.start-char <> b.l.start-char then: a.l.start-char < b.l.start-char
+    | a.l.before(b.l) then: true
+    | b.l.before(a.l) then: false
     | a.l.end-char <> b.l.end-char then: a.l.end-char > b.l.end-char
     | otherwise: a.atom.key() < b.atom.key()
   end
@@ -46,7 +35,7 @@ fun drops(a :: NameSite, b :: NameSite) -> {Boolean; Boolean}:
   ask:
     | b.l.start-char >= a.l.end-char then: {false; false}
     | a.l == b.l then: {true; true}
-    | holds(a.l, b.l) then: {true; false}
+    | a.l.contains(b.l) then: {true; false}
     | otherwise: {true; true}
   end
 end
@@ -56,18 +45,18 @@ data NameIndex:
       sites :: RawArray<NameSite>,
       definitions :: SD.StringDict<List<A.Loc>>)
 sharing:
-  method atom-at(self, line :: Number, col :: Number) -> Option<A.Name>:
+  method atom-at(self, point :: S.Srcloc) -> Option<A.Name>:
     doc: ```
-         The atom of the lookup site holding (line, col), its end included, as
-         a cursor just after a name is on it; where one site ends and the next
+         The atom of the lookup site holding point, its end included, as a
+         cursor just after a name is on it; where one site ends and the next
          starts, the next.
          ```
     fun last-starting-by(lo, hi):
       if lo >= hi: lo - 1
       else:
         mid = num-floor((lo + hi) / 2)
-        if starts-by(raw-array-get(self.sites, mid).l, line, col): last-starting-by(mid + 1, hi)
-        else: last-starting-by(lo, mid)
+        if point.before(raw-array-get(self.sites, mid).l): last-starting-by(lo, mid)
+        else: last-starting-by(mid + 1, hi)
         end
       end
     end
@@ -75,7 +64,7 @@ sharing:
     if i < 0: none
     else:
       site = raw-array-get(self.sites, i)
-      if ends-by(site.l, line, col): some(site.atom) else: none end
+      if site.l.contains(point): some(site.atom) else: none end
     end
   end,
   method sites-of(self, atom :: A.Name) -> List<A.Loc>:
