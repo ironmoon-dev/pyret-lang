@@ -53,6 +53,7 @@ end
 fun make-builtin-js-locator(basedir, builtin-name):
   raw = B.builtin-raw-locator(FS.join(basedir, builtin-name))
   {
+    method get-source(_): raw.get-raw-compiled() end,
     method needs-compile(_, _): false end,
     method get-uncached(_): none end,
     method get-modified-time(self):
@@ -113,12 +114,13 @@ fun make-builtin-arr-locator(basedir, builtin-name):
       type-check = typable-builtins.member(self.uri())
       options.{ check-mode: false, type-check: type-check }
     end,
+    method get-source(_): FS.read-file-string(path) end,
     method get-module(self) block:
       when ast == nothing block:
         when not(FS.exists(path)):
           raise("File " + path + " does not exist")
         end
-        ast := CL.pyret-ast(PP.surface-parse(FS.read-file-string(path), self.uri()))
+        ast := CL.pyret-ast(PP.surface-parse(self.get-source(), self.uri()))
       end
       ast
     end,

@@ -15,6 +15,7 @@ import pathlib as P
 
 fun mockable-file-locator(file-ops):
   lam(path, globals):
+    var source = nothing
     var ast = nothing
     {
       path: path,
@@ -26,16 +27,20 @@ fun mockable-file-locator(file-ops):
       method get-options(self, options):
         options
       end,
-      method get-module(self) block:
-        when ast == nothing block:
+      method get-source(self) block:
+        when source == nothing block:
           when not(file-ops.file-exists(self.path)):
             raise("File " + self.path + " does not exist")
           end
           f = file-ops.input-file(self.path)
-          str = f.read-file()
+          source := f.read-file()
           f.close-file()
-          # spy "Parsing": uri: self.uri() end
-          ast := CL.pyret-ast(PP.surface-parse(str, self.uri()))
+        end
+        source
+      end,
+      method get-module(self) block:
+        when ast == nothing:
+          ast := CL.pyret-ast(PP.surface-parse(self.get-source(), self.uri()))
         end
         ast
       end,
