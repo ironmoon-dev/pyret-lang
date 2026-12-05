@@ -15,6 +15,7 @@ import file("compile-structs.arr") as CS
 import file("concat-lists.arr") as C
 import file("gensym.arr") as G
 import file("js-of-pyret.arr") as JSP
+import file("anf-loop-compiler.arr") as AL
 import file("js-ast.arr") as J
 import file("ast-util.arr") as AU
 import file("well-formed.arr") as W
@@ -64,10 +65,14 @@ data PyretCode:
   | pyret-ast(ast :: A.Program)
 end
 
-type ModuleResult = Any
-
 type Loadable = CS.Loadable
 module-as-string = CS.module-as-string
+
+type Store<a> = { get :: (String -> Option<a>), put :: (String, a -> Nothing) }
+
+data ModuleResult:
+  | module-result(loadable :: Loadable, names :: Option<CS.NameResolution>, interface-key :: String)
+end
 
 type Provides = CS.Provides
 
@@ -268,7 +273,7 @@ fun compile-program-with(worklist :: List<ToCompile>, modules, options) -> Compi
           lam(_, v): v.uri() end
       )
       options.before-compile(w.locator)
-      {loadable :: Loadable; trace :: List} = compile-module(w.locator, provide-map, cache, options)
+      {loadable :: Loadable; trace :: List; _} = compile-module(w.locator, provide-map, cache, options)
       # I feel like here we want to generate two copies of the loadable:
       # - One local for calling on-compile with and serializing
       # - One canonicalized for the local cache
@@ -290,6 +295,50 @@ fun compile-program(worklist, options):
   compile-program-with(worklist, SD.make-mutable-string-dict(), options)
 end
 
+fun memory-store<a>() -> Store<a>:
+  dict = [SD.mutable-string-dict:]
+  { get: dict.get-now, put: dict.set-now }
+end
+
+fun compile-program-memoized(worklist :: List<ToCompile>, store :: Store<ModuleResult>, options)
+  -> List<ModuleResult> block:
+  doc: ```
+    Results come from the store when their key is there. A key hashes the
+    uri, the source, the options and the dependencies' interface keys; an
+    interface key hashes the provides and the dependencies' interface keys,
+    so an edit that keeps a module's provides keeps its importers' keys. A
+    builtin is fixed for a build, so its uri is both.
+  ```
+  fun hash(v): SHA.sha256(torepr(v)) end
+  options-key = torepr(options)
+  modules = [SD.mutable-string-dict:]
+  interface-keys = [SD.mutable-string-dict:]
+  for map(w from worklist) block:
+    uri = w.locator.uri()
+    builtin = is-builtin-module(uri)
+    deps = for map(k from w.dependency-map.keys-now().to-list().sort()):
+      {k; interface-keys.get-value-now(w.dependency-map.get-value-now(k).uri())}
+    end
+    key = if builtin: uri else: hash({uri; w.locator.get-source(); options-key; deps}) end
+    result = cases(Option) store.get(key) block:
+      | some(r) => r
+      | none =>
+        provide-map = dict-map(w.dependency-map, lam(_, l): l.uri() end)
+        {loadable; _; names} = compile-module(w.locator, provide-map, modules, options)
+        interface-key =
+          if builtin: uri
+          else: hash({AL.compile-provides(loadable.provides).to-ugly-source(); deps})
+          end
+        r = module-result(loadable, names, interface-key)
+        store.put(key, r)
+        r
+    end
+    modules.set-now(uri, result.loadable)
+    interface-keys.set-now(uri, result.interface-key)
+    result
+  end
+end
+
 fun is-builtin-module(uri :: String) -> Boolean:
   string-index-of(uri, "builtin://") == 0
 end
@@ -298,10 +347,12 @@ fun unique(lst):
   sets.list-to-list-set(lst).to-list()
 end
 
-fun compile-module(locator :: Locator, provide-map :: SD.StringDict<URI>, modules, options) -> {Loadable; List} block:
+fun compile-module(locator :: Locator, provide-map :: SD.StringDict<URI>, modules, options)
+  -> {Loadable; List; Option<CS.NameResolution>} block:
   doc: ```
     Invariant: provide-map maps dependency keys to URIs
     which ALL must be keys in modules.
+    The names are there when name resolution ran without errors.
   ```
   G.reset()
   A.global-names.reset()
@@ -312,7 +363,7 @@ fun compile-module(locator :: Locator, provide-map :: SD.StringDict<URI>, module
       #print("Module is already compiled\n")
       cases(Loadable) loadable:
         | module-as-string(pvds, ce-unused, post-env, m) =>
-          {module-as-string(AU.canonicalize-provides(pvds, env), ce-unused, post-env, m); empty}
+          {module-as-string(AU.canonicalize-provides(pvds, env), ce-unused, post-env, m); empty; none}
       end
     | none =>
       #print("Module is being freshly compiled\n")
@@ -370,7 +421,8 @@ fun compile-module(locator :: Locator, provide-map :: SD.StringDict<URI>, module
                 phase("Result", named-result.ast, time-now(), ret).tolist()
               else:
                 empty
-              end }
+              end;
+              none }
           else:
             add-phase("Resolved names", named-result)
             var spied =
@@ -430,8 +482,9 @@ fun compile-module(locator :: Locator, provide-map :: SD.StringDict<URI>, module
                 end
                 if options.query block:
                   {
-                    module-as-string(provides, env, named-result.env, CS.ok(cleaned));
-                    if options.collect-all or options.collect-times: ret.tolist() else: empty end
+                    module-as-string(AU.canonicalize-provides(provides, env), env, named-result.env, CS.ok(cleaned));
+                    if options.collect-all or options.collect-times: ret.tolist() else: empty end;
+                    some(named-result)
                   }
                 else:
                   {final-provides; cr} = JSP.trace-make-compiled-pyret(add-phase, cleaned, env, named-result.env, provides, options)
@@ -444,14 +497,15 @@ fun compile-module(locator :: Locator, provide-map :: SD.StringDict<URI>, module
                   end
                   |#
                   mod-result = module-as-string(canonical-provides, env, named-result.env, cr)
-                  {mod-result; if options.collect-all or options.collect-times: ret.tolist() else: empty end}
+                  {mod-result; if options.collect-all or options.collect-times: ret.tolist() else: empty end; some(named-result)}
                 end
               | err(_) =>
                 { module-as-string(provides, env, CS.computed-none, type-checked);
                   if options.collect-all or options.collect-times:
                     phase("Result", type-checked, time-now(), ret).tolist()
                   else: empty
-                  end }
+                  end;
+                  some(named-result) }
             end
           end
         | err(_) =>
@@ -459,7 +513,8 @@ fun compile-module(locator :: Locator, provide-map :: SD.StringDict<URI>, module
             if options.collect-all or options.collect-times:
               phase("Result", wf, time-now(), ret).tolist()
             else: empty
-            end }
+            end;
+            none }
       end
   end
 end
