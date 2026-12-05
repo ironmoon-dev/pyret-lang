@@ -864,12 +864,8 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
   fun handle-id(env, l, id):
     cases(A.Name) id:
       | s-name(l2, s) =>
-        used-at(l2,
-          if env.has-key(s):
-            env.get-value(s).atom
-          else:
-            names.s-global(s)
-          end)
+        atom = if env.has-key(s): env.get-value(s).atom else: names.s-global(s) end
+        used-at(l2, atom)
       | s-atom(_, _) => id
       | s-underscore(_) => id
       | else => raise("Wasn't expecting a non-s-name in resolve-names id: " + torepr(id))
@@ -886,7 +882,8 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
             | tb-type-var => A.a-type-var(l, name)
           end
         else:
-          A.a-name(l, used-at(l2, names.s-type-global(s)))
+          atom = names.s-type-global(s)
+          A.a-name(l, used-at(l2, atom))
         end
       | else => A.a-name(l, id)
     end
