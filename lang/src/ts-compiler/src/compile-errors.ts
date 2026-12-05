@@ -1446,7 +1446,7 @@ export class DuplicateField extends CompileErrorBase {
       const n = this.id.length;
       return new Srcloc(l.source,
         l.startLine, l.startColumn, l.startChar,
-        l.startLine, l.startColumn + n, l.startChar + n);
+        l.startLine, l.startColumn + n, l.startChar + n, l.synthetic);
     };
     const oldLocColor = 0;
     const newLocColor = 1;

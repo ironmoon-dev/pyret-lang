@@ -96,12 +96,12 @@ class CheckStmtsVisitor extends DefaultMapVisitor {
         else { return checkOpCause(cause, 'check-is-not-roughly-cause'); }
       }
       case 's-op-is-op': {
-        const refinement2 = new A.SId(l, new A.SName(l, A.getOpFunName(op.op)));
+        const refinement2 = new A.SId(l, new A.SName(l.asSynthetic(), A.getOpFunName(op.op)));
         if (cause === undefined) { return checkRefinement(refinement2, 'check-is-refinement'); }
         else { return checkRefinementCause(refinement2, cause, 'check-is-refinement-cause'); }
       }
       case 's-op-is-not-op': {
-        const refinement2 = new A.SId(l, new A.SName(l, A.getOpFunName(op.op)));
+        const refinement2 = new A.SId(l, new A.SName(l.asSynthetic(), A.getOpFunName(op.op)));
         if (cause === undefined) { return checkRefinement(refinement2, 'check-is-not-refinement'); }
         else { return checkRefinementCause(refinement2, cause, 'check-is-not-refinement-cause'); }
       }
@@ -239,7 +239,7 @@ class NoChecksVisitor extends DefaultMapVisitor {
     // Because we now weave contracts in, and because examples blocks can go between
     // mutually-recursive functions, we need to change our desugaring of elided check blocks
     // to be completely removed, rather than be a nilpotent expression
-    return new A.SId(node.l, new A.SName(node.l, '$elidedCheckBlock'));
+    return new A.SId(node.l, new A.SName(node.l.asSynthetic(), '$elidedCheckBlock'));
   }
 }
 
@@ -254,7 +254,7 @@ class CheckVisitor extends DefaultMapVisitor {
     if (checksToPerform.length === 0) { return new A.SBlock(l, dsStmts); }
     else if (dsStmts.length === 0) { return raise('Empty block'); }
     else {
-      const idResult = new A.SName(l, G.makeName('result-after-checks'));
+      const idResult = new A.SName(l.asSynthetic(), G.makeName('result-after-checks'));
       const lastExpr = dsStmts[dsStmts.length - 1];
       return new A.SBlock(
         l,

@@ -18,12 +18,13 @@ data Srcloc:
     method before(self, other):
       cases(Srcloc) other:
         | builtin(module-name) => (self.module-name < other.module-name)
-        | srcloc(_, _, _, _, _, _, _) => false
+        | srcloc(_, _, _, _, _, _, _, _) => false
       end
     end,
     method contains(self, other):
       false
     end,
+    method as-synthetic(self): self end,
     method is-builtin(self): true end
   | srcloc(
         source :: String,
@@ -32,7 +33,8 @@ data Srcloc:
         start-char :: Number,
         end-line :: Number,
         end-column :: Number,
-        end-char :: Number
+        end-char :: Number,
+        synthetic :: Boolean
       ) with:
     method format(self, show-file):
       doc: "Returns either 'file: line, col' or just 'line, col', depending on the show-file flag"
@@ -60,12 +62,12 @@ data Srcloc:
     method at-start(self):
       srcloc(self.source,
         self.start-line, self.start-column, self.start-char,
-        self.start-line, self.start-column, self.start-char)
+        self.start-line, self.start-column, self.start-char, self.synthetic)
     end,
     method at-end(self):
       srcloc(self.source,
         self.end-line, self.end-column, self.end-char,
-        self.end-line, self.end-column, self.end-char)
+        self.end-line, self.end-column, self.end-char, self.synthetic)
     end,
     method _plus(self, other :: Srcloc%(is-srcloc)):
       # Note: assumes that both locations are from same file
@@ -75,13 +77,15 @@ data Srcloc:
         else:
           srcloc(self.source,
             self.start-line, self.start-column, self.start-char,
-            other.end-line, other.end-column, other.end-char)
+            other.end-line, other.end-column, other.end-char,
+            self.synthetic or other.synthetic)
         end
       else:
         if self.end-char > other.end-char:
           srcloc(self.source,
             other.start-line, other.start-column, other.start-char,
-            self.end-line, self.end-column, self.end-char)
+            self.end-line, self.end-column, self.end-char,
+            self.synthetic or other.synthetic)
         else:
           other
         end
@@ -92,7 +96,8 @@ data Srcloc:
       if self.start-char <= other.end-char:
         srcloc(self.source,
           self.start-line, self.start-column, self.start-char,
-          other.start-line, other.start-column, other.start-char)
+          other.start-line, other.start-column, other.start-char,
+          self.synthetic or other.synthetic)
       else:
         self
       end
@@ -102,7 +107,8 @@ data Srcloc:
       if self.start-char <= other.end-char:
         srcloc(self.source,
           self.start-line, self.start-column, self.start-char,
-          other.end-line, other.end-column, other.end-char)
+          other.end-line, other.end-column, other.end-char,
+          self.synthetic or other.synthetic)
       else:
         self
       end
@@ -113,6 +119,11 @@ data Srcloc:
         and (self.start-char <= other.start-char)
         and (self.end-line >= other.end-line)
         and (self.end-char >= other.end-char)
+    end,
+    method as-synthetic(self):
+      srcloc(self.source,
+        self.start-line, self.start-column, self.start-char,
+        self.end-line, self.end-column, self.end-char, true)
     end,
     method is-builtin(self): false end
 sharing:

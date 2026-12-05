@@ -15,6 +15,7 @@ export abstract class SrclocBase {
   abstract contains(other: Loc): boolean;
   abstract isBuiltin(): boolean;
   abstract equals(other: Loc): boolean;
+  abstract asSynthetic(): Loc;
   abstract toString(): string;
   // sharing
   after(other: Loc): boolean {
@@ -41,6 +42,7 @@ export class Builtin extends SrclocBase {
   contains(_other: Loc): boolean {
     return false;
   }
+  asSynthetic(): Builtin { return this; }
   isBuiltin(): boolean { return true; }
   equals(other: Loc): boolean {
     return isBuiltin(other) && (other.moduleName === this.moduleName);
@@ -59,7 +61,8 @@ export class Srcloc extends SrclocBase {
     public startChar: number,
     public endLine: number,
     public endColumn: number,
-    public endChar: number
+    public endChar: number,
+    public synthetic: boolean = false
   ) { super(); }
   // Returns either 'file: line, col' or just 'line, col', depending on the
   // show-file flag
@@ -88,12 +91,12 @@ export class Srcloc extends SrclocBase {
   atStart(): Srcloc {
     return new Srcloc(this.source,
       this.startLine, this.startColumn, this.startChar,
-      this.startLine, this.startColumn, this.startChar);
+      this.startLine, this.startColumn, this.startChar, this.synthetic);
   }
   atEnd(): Srcloc {
     return new Srcloc(this.source,
       this.endLine, this.endColumn, this.endChar,
-      this.endLine, this.endColumn, this.endChar);
+      this.endLine, this.endColumn, this.endChar, this.synthetic);
   }
   // Pyret's _plus. Note: assumes that both locations are from same file
   plus(other: Srcloc): Srcloc {
@@ -103,13 +106,15 @@ export class Srcloc extends SrclocBase {
       } else {
         return new Srcloc(this.source,
           this.startLine, this.startColumn, this.startChar,
-          other.endLine, other.endColumn, other.endChar);
+          other.endLine, other.endColumn, other.endChar,
+          this.synthetic || other.synthetic);
       }
     } else {
       if (this.endChar > other.endChar) {
         return new Srcloc(this.source,
           other.startLine, other.startColumn, other.startChar,
-          this.endLine, this.endColumn, this.endChar);
+          this.endLine, this.endColumn, this.endChar,
+          this.synthetic || other.synthetic);
       } else {
         return other;
       }
@@ -120,7 +125,8 @@ export class Srcloc extends SrclocBase {
     if (this.startChar <= other.endChar) {
       return new Srcloc(this.source,
         this.startLine, this.startColumn, this.startChar,
-        other.startLine, other.startColumn, other.startChar);
+        other.startLine, other.startColumn, other.startChar,
+        this.synthetic || other.synthetic);
     } else {
       return this;
     }
@@ -130,7 +136,8 @@ export class Srcloc extends SrclocBase {
     if (this.startChar <= other.endChar) {
       return new Srcloc(this.source,
         this.startLine, this.startColumn, this.startChar,
-        other.endLine, other.endColumn, other.endChar);
+        other.endLine, other.endColumn, other.endChar,
+        this.synthetic || other.synthetic);
     } else {
       return this;
     }
@@ -142,6 +149,11 @@ export class Srcloc extends SrclocBase {
       && (this.endLine >= other.endLine)
       && (this.endChar >= other.endChar);
   }
+  asSynthetic(): Srcloc {
+    return new Srcloc(this.source,
+      this.startLine, this.startColumn, this.startChar,
+      this.endLine, this.endColumn, this.endChar, true);
+  }
   isBuiltin(): boolean { return false; }
   equals(other: Loc): boolean {
     return isSrcloc(other)
@@ -151,7 +163,8 @@ export class Srcloc extends SrclocBase {
       && (this.startChar === other.startChar)
       && (this.endLine === other.endLine)
       && (this.endColumn === other.endColumn)
-      && (this.endChar === other.endChar);
+      && (this.endChar === other.endChar)
+      && (this.synthetic === other.synthetic);
   }
   toString(): string {
     // Pyret `tostring` of a srcloc: the source is printed bare (unquoted),
@@ -165,7 +178,8 @@ export class Srcloc extends SrclocBase {
       + ', ' + String(this.startChar)
       + ', ' + String(this.endLine)
       + ', ' + String(this.endColumn)
-      + ', ' + String(this.endChar) + ')';
+      + ', ' + String(this.endChar)
+      + ', ' + String(this.synthetic) + ')';
   }
 }
 

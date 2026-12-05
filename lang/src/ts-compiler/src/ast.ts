@@ -65,7 +65,7 @@ function toreprLoc(loc: Loc): string {
     return 'srcloc(' + toreprStr(l.source) + ', ' + String(l.startLine) + ', '
       + String(l.startColumn) + ', ' + String(l.startChar) + ', '
       + String(l.endLine) + ', ' + String(l.endColumn) + ', '
-      + String(l.endChar) + ')';
+      + String(l.endChar) + ', ' + String(l.synthetic) + ')';
   }
 }
 

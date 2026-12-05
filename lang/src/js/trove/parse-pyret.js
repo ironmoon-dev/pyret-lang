@@ -55,7 +55,7 @@
             RUNTIME.getField(srcloc, "srcloc")
               .app(RUNTIME.makeString(fileName),
                    n(pos.startRow), n(pos.startCol), n(pos.startChar),
-                   n(pos.startRow), n(pos.startCol + 1), n(pos.startChar + 1)));
+                   n(pos.startRow), n(pos.startCol + 1), n(pos.startChar + 1), RUNTIME.pyretFalse));
         }
       }
     }

@@ -10,7 +10,7 @@ import file("../test-compile-helper.arr") as C
 # fun foo(x): print(x) end
 # foo(1)
 fun at(line, start-col, start-char, end-col, end-char):
-  S.srcloc("t", line, start-col, start-char, line, end-col, end-char)
+  S.srcloc("t", line, start-col, start-char, line, end-col, end-char, false)
 end
 foo = A.s-atom("foo", 1)
 x = A.s-atom("x", 2)

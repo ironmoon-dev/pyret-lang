@@ -68,7 +68,7 @@ function toreprLoc(loc: Loc): string {
   if (l.$name === 'builtin') {
     return `builtin(${JSON.stringify(l.moduleName)})`;
   }
-  return `srcloc(${JSON.stringify(l.source)}, ${l.startLine}, ${l.startColumn}, ${l.startChar}, ${l.endLine}, ${l.endColumn}, ${l.endChar})`;
+  return `srcloc(${JSON.stringify(l.source)}, ${l.startLine}, ${l.startColumn}, ${l.startChar}, ${l.endLine}, ${l.endColumn}, ${l.endChar}, ${l.synthetic})`;
 }
 
 // ---------- data AProg ----------

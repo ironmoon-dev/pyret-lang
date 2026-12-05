@@ -225,7 +225,7 @@ end
 fun obj-of-loc(l):
   cases(Loc) l:
     | builtin(name) => j-list(false, [clist: j-str(name)])
-    | srcloc(source, start-line, start-col, start-char, end-line, end-col, end-char) =>
+    | srcloc(source, start-line, start-col, start-char, end-line, end-col, end-char, _) =>
       j-list(false, [clist:
           j-str(source),
           j-num(start-line),
@@ -241,7 +241,7 @@ end
 fun wrap-with-srcnode(l, expr :: J.JExpr):
   cases(Loc) l:
     | builtin(name) => expr
-    | srcloc(source, _, _, _, _, _, _) =>
+    | srcloc(source, _, _, _, _, _, _, _) =>
       J.j-sourcenode(l, source, expr)
   end
 end
@@ -316,7 +316,7 @@ fun check-fun(sourcemap-loc, variable-loc, f) block:
   call = cases(SL.Srcloc) sourcemap-loc block:
     | builtin(_) =>
       j-method(rt-field("ffi"), "throwNonFunApp", [clist: variable-loc, f])
-    | srcloc(_, _, _, _, _, _, _) =>
+    | srcloc(_, _, _, _, _, _, _, _) =>
       J.j-sourcenode(sourcemap-loc, sourcemap-loc.source,
         j-method(rt-field("ffi"), "throwNonFunApp", [clist: variable-loc, f]))
   end
@@ -2223,7 +2223,7 @@ end
 fun srcloc-to-raw(l):
   cases(SL.Srcloc) l:
     | builtin(uri) => j-list(true, [clist: j-str(uri)])
-    | srcloc(uri, sl, sc, si, el, ec, ei) =>
+    | srcloc(uri, sl, sc, si, el, ec, ei, _) =>
       j-list(true, [clist: j-str(uri), j-num(sl), j-num(sc), j-num(si), j-num(el), j-num(ec), j-num(ei)])
   end
 end

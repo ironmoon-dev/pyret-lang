@@ -551,7 +551,7 @@ fun srcloc-from-raw(raw):
       raw-array-get(raw, 3),
       raw-array-get(raw, 4),
       raw-array-get(raw, 5),
-      raw-array-get(raw, 6))
+      raw-array-get(raw, 6), false)
   end
 end
 
@@ -1315,7 +1315,7 @@ data CompileError:
             ED.text("ERROR: should not be allowed to have a builtin import that's not defined"),
             ED.text(self.name.toname()), ED.text("at"),
             draw-and-highlight(self.name-loc)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("The name "),
@@ -1331,7 +1331,7 @@ data CompileError:
             ED.text("ERROR: should not be allowed to have a builtin import that's not defined"),
             ED.text(self.name.toname()), ED.text("at"),
             draw-and-highlight(self.name-loc)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("The name "),
@@ -1350,7 +1350,7 @@ data CompileError:
             ED.text("ERROR: should not be allowed to have a builtin that's unbound:"),
             ED.text(self.id.id.toname()), ED.text("at"),
             draw-and-highlight(self.id.l)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("The name "),
@@ -1370,7 +1370,7 @@ data CompileError:
             ED.text("ERROR: should not be allowed to have a builtin that's unbound:"),
             ED.text(self.id.id.toname()),
             draw-and-highlight(self.id.l)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("The name "),
@@ -1389,7 +1389,7 @@ data CompileError:
             ED.text("ERROR: should not be allowed to have a builtin that's unbound:"),
             ED.text(self.id),
             draw-and-highlight(self.loc)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("The variable "),
@@ -1406,7 +1406,7 @@ data CompileError:
             ED.text("ERROR: should not be allowed to have a builtin that's unbound:"),
             ED.text(self.id),
             draw-and-highlight(self.loc)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("The variable "),
@@ -1425,7 +1425,7 @@ data CompileError:
             ED.text("ERROR: should not be allowed to have a builtin that's unbound:"),
             ED.text(self.ann.tosource().pretty(1000).first),
             draw-and-highlight(self.id.l)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("The name "),
@@ -1442,7 +1442,7 @@ data CompileError:
             ED.text("ERROR: should not be allowed to have a builtin that's unbound:"),
             ED.text(self.ann.tosource().pretty(1000).first), ED.text("at"),
             draw-and-highlight(self.id.l)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           ann-name = self.ann.tosource().pretty(1000).join-str("")
           [ED.error:
             [ED.para:
@@ -1541,7 +1541,7 @@ data CompileError:
             [ED.para:
               ED.text("ERROR: should not be allowed to have a builtin that's anonymous:"),
               draw-and-highlight(self.loc)]]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("This "),
@@ -1558,7 +1558,7 @@ data CompileError:
           [ED.para:
             ED.text("ERROR: should not be allowed to have a builtin that's anonymous:"),
             draw-and-highlight(self.loc)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("Defining the anonymous variable "),
@@ -1576,7 +1576,7 @@ data CompileError:
             [ED.para:
               ED.text("ERROR: should not be allowed to have a builtin that's anonymous:"),
               draw-and-highlight(self.loc)]]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("This "),
@@ -1594,7 +1594,7 @@ data CompileError:
             [ED.para:
               ED.text("ERROR: should not be allowed to have a builtin that's anonymous:"),
               draw-and-highlight(self.loc)]]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("Defining the anonymous recursive binding "),
@@ -1611,7 +1611,7 @@ data CompileError:
           [ED.para:
             ED.text("ERROR: should not be allowed to have a builtin that's anonymous:"),
             draw-and-highlight(self.loc)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("This "),
@@ -1628,7 +1628,7 @@ data CompileError:
           [ED.para:
             ED.text("ERROR: should not be allowed to have a builtin that's anonymous:"),
             draw-and-highlight(self.loc)]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("The anonymous binding "),
@@ -1722,7 +1722,7 @@ data CompileError:
                   ED.text(" shadows the declaration of a built-in of the same name, which was imported "),
                   ED.highlight(ED.code(ED.text("here")), [list: imp-loc], imp-loc-color)]]
           end
-        | srcloc(filename, _, _, _, _, _, _) =>
+        | srcloc(filename, _, _, _, _, _, _, _) =>
           is-builtin-loc = (string-index-of(filename, "builtin://") == 0)
           cases(Option) self.import-loc:
             | none =>
@@ -1792,7 +1792,7 @@ data CompileError:
                   ED.text(" and imported from "),
                   ED.loc(imp-loc)]]
           end
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           cases(Option) self.import-loc:
             | none =>
               [ED.error:
@@ -1834,7 +1834,7 @@ data CompileError:
               ED.text(" is preceeded in the same scope by another declaration also named "),
               ED.highlight(ED.code(ED.text(self.id)), [list: self.old-loc], old-loc-color),
               ED.text(".")]]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("This declaration of a "),
@@ -1859,7 +1859,7 @@ data CompileError:
               ED.code(ED.text(self.id)),
               ED.text(" at "),
               ED.loc(self.old-loc)]]
-        | srcloc(_, _, _, _, _, _, _) =>
+        | srcloc(_, _, _, _, _, _, _, _) =>
           [ED.error:
             [ED.para:
               ED.text("The declaration named "),
@@ -1878,7 +1878,7 @@ data CompileError:
         n = string-length(self.id)
         SL.srcloc(l.source,
           l.start-line, l.start-column, l.start-char,
-          l.start-line, l.start-column + n, l.start-char + n)
+          l.start-line, l.start-column + n, l.start-char + n, l.synthetic)
       end
       old-loc-color = 0
       new-loc-color = 1

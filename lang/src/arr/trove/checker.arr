@@ -1438,7 +1438,7 @@ fun results-summary(block-results :: List<CheckBlockResult>, get-stack, checks-f
   fun loc-file-name(loc):
     cases(Loc) loc:
       | builtin(module-name) => "builtin://" + module-name
-      | srcloc(source, _, _, _, _, _, _) => source
+      | srcloc(source, _, _, _, _, _, _, _) => source
     end
   end
   results = [SD.mutable-string-dict:]

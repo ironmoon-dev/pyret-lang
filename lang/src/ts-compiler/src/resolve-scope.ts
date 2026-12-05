@@ -546,13 +546,13 @@ function desugarScopeBlockStep(stmts: A.Expr[], bindingGroup: BindingGroup): Dsb
       const getPart = (field: string) => new A.SDot(v.l, dataBlobId, field);
       return [
         new A.SLetrecBind(v.l, b(v.l, v.nameL, vname), getPart(vname)),
-        new A.SLetrecBind(v.l, b(v.l, v.l, checkerName), getPart(checkerName)),
+        new A.SLetrecBind(v.l, b(v.l, v.nameL.asSynthetic(), checkerName), getPart(checkerName)),
       ];
     }
     const blobId = names.makeAtom(name);
     const dataExpr = new A.SDataExpr(l, nameL, name, namet, params, mixins, variants, shared, _checkLoc, _check);
     const bindData = new A.SLetrecBind(l, bn(l, blobId), dataExpr);
-    const bindDataPred = new A.SLetrecBind(l, b(l, l, A.makeCheckerName(name)),
+    const bindDataPred = new A.SLetrecBind(l, b(l, nameL.asSynthetic(), A.makeCheckerName(name)),
       new A.SDot(l, new A.SIdLetrec(l, blobId, true), name));
     let allBinds: A.LetrecBind[] = [bindDataPred, bindData];
     for (const v of variants) {
@@ -1081,7 +1081,7 @@ export function resolveNames(p: A.Program, thismoduleUri: string, initialEnv: C.
         const importedNames = starNames(l, allNames, hidings);
         let env = whichEnv;
         for (const n of importedNames) {
-          env = adder(l, impLoc, env, new A.SName(l, n), new A.SName(l, n), modInfo);
+          env = adder(l, impLoc, env, new A.SName(l, n), new A.SName(l.asSynthetic(), n), modInfo);
         }
         return env;
       } else if (A.isSModuleRef(nameSpec)) {
@@ -1118,7 +1118,7 @@ export function resolveNames(p: A.Program, thismoduleUri: string, initialEnv: C.
         const datatypeNames = [...modInfo.dataDefinitions.keys()].sort();
         let curEnvs = envs;
         for (const dname of datatypeNames) {
-          curEnvs = addDataSpec(curEnvs, new A.SModuleRef(l, [new A.SName(l, dname)], undefined), hidings);
+          curEnvs = addDataSpec(curEnvs, new A.SModuleRef(l, [new A.SName(l.asSynthetic(), dname)], undefined), hidings);
         }
         return curEnvs;
       } else if (A.isSModuleRef(nameSpec)) {
@@ -1144,8 +1144,8 @@ export function resolveNames(p: A.Program, thismoduleUri: string, initialEnv: C.
           const typ = maybeDtExport;
           let [impEDts, impTeDts] = envs;
           for (const v of typ.variants) {
-            const constructorRef = new A.SModuleRef(l, [...path.slice(0, path.length - 1), new A.SName(l, v.name)], undefined);
-            const checkerRef = new A.SModuleRef(l, [...path.slice(0, path.length - 1), new A.SName(l, A.makeCheckerName(v.name))], undefined);
+            const constructorRef = new A.SModuleRef(l, [...path.slice(0, path.length - 1), new A.SName(l.asSynthetic(), v.name)], undefined);
+            const checkerRef = new A.SModuleRef(l, [...path.slice(0, path.length - 1), new A.SName(l.asSynthetic(), A.makeCheckerName(v.name))], undefined);
             const env1 = maybeAddNameSpec(constructorRef, newModInfo.values, impEDts, addValueName, v.name, hidings);
             impEDts = maybeAddNameSpec(checkerRef, newModInfo.values, env1, addValueName, A.makeCheckerName(v.name), hidings);
           }

@@ -98,13 +98,13 @@ check-stmts-visitor = A.default-map-visitor.{
           | some(shadow cause) => check-op-cause(cause, "check-is-not-roughly-cause")
         end
       | s-op-is-op(_, opname)     =>
-        shadow refinement = A.s-id(l, A.s-name(l, A.get-op-fun-name(opname)))
+        shadow refinement = A.s-id(l, A.s-name(l.as-synthetic(), A.get-op-fun-name(opname)))
         cases(Option) cause:
           | none                => check-refinement(refinement, "check-is-refinement")
           | some(shadow cause)  => check-refinement-cause(refinement, cause, "check-is-refinement-cause")
         end
       | s-op-is-not-op(_, opname) =>
-        shadow refinement = A.s-id(l, A.s-name(l, A.get-op-fun-name(opname)))
+        shadow refinement = A.s-id(l, A.s-name(l.as-synthetic(), A.get-op-fun-name(opname)))
         cases(Option) cause:
           | none               => check-refinement(refinement, "check-is-not-refinement")
           | some(shadow cause) => check-refinement-cause(refinement, cause, "check-is-not-refinement-cause")
@@ -241,7 +241,7 @@ no-checks-visitor = A.default-map-visitor.{
     # Because we now weave contracts in, and because examples blocks can go between
     # mutually-recursive functions, we need to change our desugaring of elided check blocks
     # to be completely removed, rather than be a nilpotent expression
-    A.s-id(l, A.s-name(l, "$elidedCheckBlock"))
+    A.s-id(l, A.s-name(l.as-synthetic(), "$elidedCheckBlock"))
   end
 }
 
@@ -253,7 +253,7 @@ check-visitor = A.default-map-visitor.{
     if is-empty(checks-to-perform): A.s-block(l, ds-stmts)
     else if is-empty(ds-stmts): raise("Empty block")
     else:
-      id-result = A.s-name(l, G.make-name("result-after-checks"))
+      id-result = A.s-name(l.as-synthetic(), G.make-name("result-after-checks"))
       last-expr = ds-stmts.last()
       A.s-block(
           l,
