@@ -1,6 +1,6 @@
 // End-to-end tests of the language server. Each fixture is a Pyret program whose comments ask for LSP requests.
-// A marker is a comment line under a line of code. Its carets mark a range of that line (`<-` marks the name the
-// line starts with), and the words after them say what to do there:
+// A marker is a comment line under a line of code. Its carets mark a range of that line, and `<-` the name the
+// line starts with. A marker either names its range or sends a request from it:
 //
 //   #   ^^^^ @f                          call this range @f
 //   #   ^ definition -> @f @g            textDocument/definition here answers exactly @f and @g
@@ -23,63 +23,44 @@ import {
   WorkspaceEdit,
 } from "vscode-languageserver-protocol/node";
 
+const serverScript = path.join(__dirname, "..", "out", "server-node-tmp.js");
+const fixtures = path.join(__dirname, "..", "test", "fixtures");
+
 type Answer = { kind: "refused" } | { kind: "ranges"; ranges: string[] };
+type Expected = { kind: "refused" } | { kind: "ranges"; names: string[] };
 
-interface Request {
-  method: string;
-  params: Record<string, string>;
-  expected: { kind: "refused" } | { kind: "ranges"; names: string[] };
-}
-
-interface Marker {
-  range: Range;
-  names: string[];
-  request?: Request;
-}
-
-const nameChars = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_";
+type Request = { kind: "request"; range: Range; method: string; params: Record<string, string>; expected: Expected };
+type Marker = { kind: "name"; range: Range; name: string } | Request;
 
 // Request parameters no marker should have to spell out.
 const defaults: Record<string, object> = {
   references: { context: { includeDeclaration: true } },
 };
 
-function nameLength(code: string): number {
-  let n = 0;
-  while (n < code.length && nameChars.includes(code[n])) n++;
-  return n;
-}
-
-function words(text: string): string[] {
-  return text.split(" ").filter((w) => w !== "");
-}
-
-// The columns a comment line marks in `code` and the words after the mark, or undefined if it isn't a marker.
-function mark(comment: string, code: string): { start: number; end: number; words: string[] } | undefined {
-  if (comment.startsWith("# <-")) {
-    return { start: 0, end: nameLength(code), words: words(comment.slice("# <-".length)) };
+// The range a comment line marks in the code line above it, and the text after the mark.
+function markOf(comment: string, line: number, code: string): { range: Range; text: string } | undefined {
+  const arrow = /^# <-(.*)$/.exec(comment);
+  if (arrow) {
+    const name = /^[\w-]*/.exec(code)?.[0] ?? "";
+    return { range: Range.create(line, 0, line, name.length), text: arrow[1] };
   }
-  const start = comment.indexOf("^");
-  if (!comment.startsWith("#") || start < 0 || comment.slice(1, start).trim() !== "") return undefined;
-  let end = start;
-  while (comment[end] === "^") end++;
-  return { start, end, words: words(comment.slice(end)) };
+  const carets = /^#( *)(\^+)(.*)$/.exec(comment);
+  if (!carets) return undefined;
+  const start = 1 + carets[1].length;
+  return { range: Range.create(line, start, line, start + carets[2].length), text: carets[3] };
 }
 
-function param(word: string): [string, string] {
-  const eq = word.indexOf("=");
-  return [word.slice(0, eq), word.slice(eq + 1)];
-}
-
-function request(ws: string[]): Request | undefined {
-  const [method, ...rest] = ws;
-  if (method === undefined) return undefined;
+function parseMarker(range: Range, text: string): Marker {
+  const [first, ...rest] = text.trim().split(/\s+/);
+  if (first.startsWith("@")) return { kind: "name", range, name: first };
   const arrow = rest.indexOf("->");
-  if (arrow < 0) throw new Error(`a ${method} marker without "->": ${ws.join(" ")}`);
+  if (arrow < 0) throw new Error(`a marker without "->": ${text}`);
   const answer = rest.slice(arrow + 1);
   return {
-    method,
-    params: Object.fromEntries(rest.slice(0, arrow).map(param)),
+    kind: "request",
+    range,
+    method: first,
+    params: Object.fromEntries(rest.slice(0, arrow).map((p) => p.split("="))),
     expected: answer[0] === "refused"
       ? { kind: "refused" }
       : { kind: "ranges", names: answer.filter((w) => w !== "nothing") },
@@ -89,20 +70,11 @@ function request(ws: string[]): Request | undefined {
 function markers(text: string): Marker[] {
   const found: Marker[] = [];
   let code = { line: 0, text: "" };
-  text.split("\n").forEach((line, n) => {
-    const m = mark(line, code.text);
-    if (m === undefined) {
-      code = { line: n, text: line };
-      return;
-    }
-    const firstRequestWord = m.words.findIndex((w) => !w.startsWith("@"));
-    const names = firstRequestWord < 0 ? m.words : m.words.slice(0, firstRequestWord);
-    found.push({
-      range: Range.create(code.line, m.start, code.line, m.end),
-      names,
-      request: request(m.words.slice(names.length)),
-    });
-  });
+  for (const [n, line] of text.split("\n").entries()) {
+    const mark = markOf(line, code.line, code.text);
+    if (mark) found.push(parseMarker(mark.range, mark.text));
+    else code = { line: n, text: line };
+  }
   return found;
 }
 
@@ -123,15 +95,13 @@ function answered(answer: unknown, uri: string): string[] {
   });
 }
 
-function expectedAnswer(m: Marker, request: Request, named: Map<string, Range>): Answer {
-  if (request.expected.kind === "refused") return { kind: "refused" };
-  const range = (n: string) => (n === "@self" ? m.range : named.get(n) ?? assert.fail(`no range is called ${n}`));
+function expectedAnswer(request: Request, named: Map<string, Range>): Answer {
+  if (request.expected.kind === "refused") return request.expected;
+  const range = (n: string) => (n === "@self" ? request.range : named.get(n) ?? assert.fail(`no range is called ${n}`));
   return { kind: "ranges", ranges: request.expected.names.map((n) => show(range(n))).sort() };
 }
 
-const server = spawn(process.execPath, [path.join(__dirname, "..", "out", "server-node-tmp.js"), "--stdio"], {
-  stdio: ["pipe", "pipe", "inherit"],
-});
+const server = spawn(process.execPath, [serverScript, "--stdio"], { stdio: ["pipe", "pipe", "inherit"] });
 const connection = createProtocolConnection(
   new StreamMessageReader(server.stdout),
   new StreamMessageWriter(server.stdin),
@@ -150,14 +120,13 @@ after(async () => {
   server.kill();
 });
 
-const fixtures = path.join(__dirname, "..", "test", "fixtures");
-
 for (const file of readdirSync(fixtures).filter((f) => f.endsWith(".arr"))) {
   const program = path.join(fixtures, file);
   const uri = "file://" + program;
   const text = readFileSync(program, "utf8");
   const found = markers(text);
-  const named = new Map(found.flatMap((m) => m.names.map((n): [string, Range] => [n, m.range])));
+  const named = new Map<string, Range>();
+  for (const m of found) if (m.kind === "name") named.set(m.name, m.range);
 
   describe(file, () => {
     before(() =>
@@ -166,15 +135,14 @@ for (const file of readdirSync(fixtures).filter((f) => f.endsWith(".arr"))) {
       }));
 
     for (const m of found) {
-      const req = m.request;
-      if (req === undefined) continue;
-      test(`line ${m.range.start.line + 1}, column ${m.range.start.character}: ${req.method}`, async () => {
-        const params = { textDocument: { uri }, position: m.range.start, ...defaults[req.method], ...req.params };
-        const got: Answer = await connection.sendRequest(`textDocument/${req.method}`, params).then(
+      if (m.kind !== "request") continue;
+      test(`line ${m.range.start.line + 1}, column ${m.range.start.character}: ${m.method}`, async () => {
+        const params = { textDocument: { uri }, position: m.range.start, ...defaults[m.method], ...m.params };
+        const got: Answer = await connection.sendRequest(`textDocument/${m.method}`, params).then(
           (answer) => ({ kind: "ranges", ranges: answered(answer, uri).sort() }),
           () => ({ kind: "refused" }),
         );
-        assert.deepEqual(got, expectedAnswer(m, req, named));
+        assert.deepEqual(got, expectedAnswer(m, named));
       });
     }
   });

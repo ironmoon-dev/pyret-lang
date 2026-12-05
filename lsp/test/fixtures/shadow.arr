@@ -14,7 +14,8 @@ fun f(shadow x):
   end
 end
 f(x)
-# ^ @x1-use definition -> @x1
+# ^ @x1-use
+# ^ definition -> @x1
 x
 # <- definition -> @x1
 # <- references -> @x1 @x1-use @self

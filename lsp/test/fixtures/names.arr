@@ -9,17 +9,21 @@ data Shape:
 end
 
 area :: (Shape -> Number)
-# <- @area-contract definition -> @area-contract @area-fun
-#        ^^^^^ @Shape-use definition -> @Shape
+# <- @area-contract
+# <- definition -> @area-contract @area-fun
+#        ^^^^^ @Shape-use
+#        ^^^^^ definition -> @Shape
 fun area(s):
-#   ^^^^ @area-fun definition -> @area-contract @area-fun
+#   ^^^^ @area-fun
+#   ^^^^ definition -> @area-contract @area-fun
 #        ^ @s
   cases(Shape) s:
 #       ^^^^^ references -> @Shape @Shape-use @self
 #              ^ definition -> @s
     | circle(r) => 3 * r * r
 #            ^ @r
-#                      ^ @r-use definition -> @r
+#                      ^ @r-use
+#                      ^ definition -> @r
 #                          ^ references -> @r @r-use @self
     | square(w) => w * w
 #            ^ @w
