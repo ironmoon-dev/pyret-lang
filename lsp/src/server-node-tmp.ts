@@ -155,6 +155,13 @@ connection.onShutdown((_params) => {
 // 4. Add an query case in server.arr's query handler
 // 5. Add the Pyret-side logic in query.arr
 
+/** One JSON line per query on stderr, read by the latency bench (probes/lsp/latency.js in the bench repo). */
+function reportQueryTime(query: string, started: number, opened: number | undefined): void {
+  const connectMs = opened === undefined ? undefined : opened - started;
+  const line = { "lsp-query": query, "connect-ms": connectMs, "total-ms": performance.now() - started };
+  process.stderr.write(JSON.stringify(line) + "\n");
+}
+
 /**
  * Send a query to the Pyret server over its Unix-domain WebSocket.
  * @param portFile - Path to the Unix socket file
@@ -173,6 +180,8 @@ function sendQueryRequest<T>(
   parseResponse: (msg: any) => T | null,
 ): Promise<T | null> {
   return new Promise((resolve, reject) => {
+    const started = performance.now();
+    let opened: number | undefined;
     const client = new WebSocket("ws+unix://" + portFile);
     let settled = false;
 
@@ -180,6 +189,7 @@ function sendQueryRequest<T>(
       if (!settled) {
         settled = true;
         client.close();
+        reportQueryTime(query, started, opened);
         resolve(value);
       }
     };
@@ -187,11 +197,13 @@ function sendQueryRequest<T>(
     client.on("error", (err) => {
       if (!settled) {
         settled = true;
+        reportQueryTime(query, started, opened);
         reject(err);
       }
     });
 
     client.on("open", () => {
+      opened = performance.now();
       client.send(
         JSON.stringify({
           command: "query",

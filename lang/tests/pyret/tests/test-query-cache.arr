@@ -17,7 +17,8 @@ fun write(path :: String, lines :: List<String>):
 end
 
 fun query(store :: CL.Store<CL.ModuleResult>) -> List<CL.ModuleResult>:
-  CLI.compile-for-query(CS.default-compile-options.{compiled-cache: "tests/compiled"}, main, store)
+  options = CS.default-compile-options.{compiled-cache: "tests/compiled"}
+  CLI.compile-for-query(options, CLI.query-worklist(options, main), store)
 end
 
 fun error-sites(store :: CL.Store<CL.ModuleResult>) -> List<{String; Number}>:
