@@ -113,12 +113,12 @@ end
 fun query-timer(query):
   doc: ```
     One query's times as a JSON line for the latency bench: each stage since
-    the one marked before it, the store's hits and misses, and each module
-    compiled, with its compile-lib phases.
+    the one marked before it, the module store's hits and misses, the modules
+    parsed, and each module compiled, with its compile-lib phases.
   ```
   var last = time-now()
   var stages = [SD.string-dict: "pyret-query", J.j-str(query)]
-  counts = [SD.mutable-string-dict: "hits", 0, "misses", 0]
+  counts = [SD.mutable-string-dict: "hits", 0, "misses", 0, "parsed", 0]
   var started = 0
   var modules = empty
   fun count(name): counts.set-now(name, counts.get-value-now(name) + 1) end
@@ -128,13 +128,21 @@ fun query-timer(query):
       stages := stages.set(stage, J.j-num(now - last))
       last := now
     end,
-    method counting(_, store :: CL.Store<CL.ModuleResult>):
-      store.{
-        get: lam(uri, key) block:
-          r = store.get(uri, key)
-          count(if is-some(r): "hits" else: "misses" end)
-          r
-        end
+    method counting(_, cache):
+      cache.{
+        results: cache.results.{
+          get: lam(uri, key) block:
+            r = cache.results.get(uri, key)
+            count(if is-some(r): "hits" else: "misses" end)
+            r
+          end
+        },
+        parses: cache.parses.{
+          put: lam(uri, key, parsed) block:
+            count("parsed")
+            cache.parses.put(uri, key, parsed)
+          end
+        }
       }
     end,
     method options(_, options):
@@ -313,15 +321,16 @@ fun query-response(query, result, err) -> J.JSON:
   end
 end
 
-fun on-query(pyret-dir, store, query, compile-opts, query-opts, send-message) block:
+fun on-query(pyret-dir, cache, query, compile-opts, query-opts, send-message) block:
   timer = query-timer(query)
   shadow compile-opts = handle-compile-opts(pyret-dir, compile-opts, send-message)
   shadow query-opts = J.read-json(query-opts).native()
   options = timer.options(get-compile-opts(compile-opts))
+  counted = timer.counting(cache)
   result = run-task(lam() block:
-    worklist = CLI.query-worklist(options, compile-opts.get-value("program"))
+    worklist = CLI.query-worklist(options, compile-opts.get-value("program"), counted)
     timer.mark("worklist")
-    results = CLI.compile-for-query(options, worklist, timer.counting(store))
+    results = CLI.compile-for-query(options, worklist, counted)
     timer.mark("compile")
     names = results.last().names
     # NOTE: To add a new query feature, add a case here and a function in
@@ -357,10 +366,10 @@ fun on-query(pyret-dir, store, query, compile-opts, query-opts, send-message) bl
 end
 
 fun serve(port, pyret-dir):
-  store = CL.memory-store()
+  cache = CLI.query-cache()
   S.make-server(
     port, 
     on-compile(pyret-dir, _, _),
-    on-query(pyret-dir, store, _, _, _, _)
+    on-query(pyret-dir, cache, _, _, _, _)
   )
 end
