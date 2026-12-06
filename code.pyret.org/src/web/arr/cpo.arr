@@ -49,6 +49,7 @@ fun make-js-locator-from-raw(raw, check-mode, uri, name):
     method get-options(self, options):
       options.{ check-mode: check-mode }
     end,
+    method get-source(_): raw.get-raw-compiled() end,
     method get-module(_):
       raise("Should never fetch source for raw JS module " + name)
     end,
@@ -97,6 +98,7 @@ fun ast-locator(uri :: String, a :: A.Program):
     method needs-compile(self, _): true end,
     method get-modified-time(self): 0 end,
     method get-options(self, options): options end,
+    method get-source(self): torepr(a) end,
     method get-module(self): CL.pyret-ast(a) end,
     method get-native-modules(self): [list:] end,
     method get-dependencies(self): CL.get-standard-dependencies(self.get-module(), uri) end,

@@ -16,7 +16,7 @@ fun string-to-named-locator(program :: String, name :: String):
     method get-modified-time(self): 0 end,
     method get-options(self, options): options end,
     method get-source(self): program end,
-    method get-module(self): CL.pyret-string(program) end,
+    method get-module(self): CL.pyret-string(self.get-source()) end,
     method get-native-modules(self): [list:] end,
     method get-extra-imports(self): CS.standard-imports end,
     method get-dependencies(self): CL.get-standard-dependencies(self.get-module(), self.uri()) end,

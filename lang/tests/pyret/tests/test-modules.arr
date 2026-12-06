@@ -83,7 +83,8 @@ fun make-fresh-module-testing-context():
     end
     {
       method needs-compile(self, provs): true end,
-      method get-module(self): CL.pyret-string(modules.get-value-now(name).{0}) end,
+      method get-source(self): modules.get-value-now(name).{0} end,
+      method get-module(self): CL.pyret-string(self.get-source()) end,
       method get-extra-imports(self): CS.standard-imports end,
       method get-modified-time(self): modules.get-value-now(name).{1} end,
       method get-options(self, options): options end,

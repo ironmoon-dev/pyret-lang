@@ -80,13 +80,21 @@ define("cpo/file-locator", [], function() {
         const realpath = sendRpc('path', 'resolve', [path]);
         const uri = realpath.then(rp => `file://${rp}`)
         let ast;
+        let contentsP;
+        const readContents = () => contentsP || (contentsP = sendRpc('fs', 'readFile', [path, 'utf8']));
         uri.then(function(uri) { 
+
+          function getSource(self) {
+            return runtime.pauseStack(function(restarter) {
+              readContents().then(contents => restarter.resume(contents),
+                rpcFailed(restarter, "Could not read file " + JSON.stringify(path)));
+            });
+          }
 
           function getModule(self) {
             if (ast) { return ast; }
             return runtime.pauseStack(function(restarter) {
-              const contents = sendRpc('fs', 'readFile', [path, 'utf8']);
-              contents.then(contents => {
+              readContents().then(contents => {
                 CPO.documents.set(uri, new CodeMirror.Doc(contents, "pyret"));
                 runtime.runThunk(() => {
                   return runtime.safeCall(function() {
@@ -158,6 +166,7 @@ define("cpo/file-locator", [], function() {
             "get-options": m1(getOptions),
             "get-native-modules": m0(getNativeModules),
             "needs-compile": m1(needsCompile),
+            "get-source": m0(getSource),
             "get-module": m0(getModule),
             "get-dependencies": m0(getDependencies),
             "get-provides": m0(getProvides),
