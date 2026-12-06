@@ -63,6 +63,13 @@ check "a query sees an edit to a module the program imports":
   error-sites(cache) is [list: {"main.arr"; 2}]
 end
 
+check "an included name's definition is where its module defines it":
+  cache = CLI.query-cache()
+  write(lib, [list: "provide *", "", "fun double(n): n * 2 end"])
+  write(main, [list: "include file(\"lib.arr\")", "x = double(2)"])
+  definition-line(cache, 2, 4) is 3
+end
+
 check "a query sees an edit to the program itself":
   cache = CLI.query-cache()
   write(main, [list: "fun f(): 1 end", "x = f()"])

@@ -27,28 +27,40 @@ end
 fun jump-to-def(names :: Option<CS.NameResolution>, point :: S.Srcloc) -> E.Either<String, List<S.Srcloc>>:
   doc: ```
        Every binding site of the name under the cursor: a contracted function's
-       contract name and its own name. A name bound in another module has the
-       one site its binding records.
+       contract name and its own name. A name from another module, imported or
+       included, has the one site where that module defines it.
        ```
   at-name(names, point, lam(named-result, index, atom):
-    cases(Option) index.definitions.get(atom.key()):
-      | some(locs) => E.right(locs)
-      | none => origin-site(named-result.env, atom)
+    origin = origin-of(named-result.env, atom)
+    elsewhere = cases(Option) origin:
+      | some(o) => if o.new-definition: none else: some(o) end
+      | none => none
+    end
+    cases(Option) elsewhere:
+      | some(o) => definition-site(o)
+      | none =>
+        cases(Option) index.definitions.get(atom.key()):
+          | some(locs) => E.right(locs)
+          | none =>
+            cases(Option) origin:
+              | some(o) => definition-site(o)
+              | none => E.left("No binding found for " + atom.toname())
+            end
+        end
     end
   end)
 end
 
-fun origin-site(env, atom :: A.Name) -> E.Either<String, List<S.Srcloc>>:
-  origin = cases(Option) env.bindings.get-now(atom.key()):
+fun origin-of(env, atom :: A.Name) -> Option<CS.BindOrigin>:
+  cases(Option) env.bindings.get-now(atom.key()):
     | some(vb) => some(vb.origin)
     | none => env.type-bindings.get-now(atom.key()).and-then(_.origin)
   end
-  cases(Option) origin:
-    | none => E.left("No binding found for " + atom.toname())
-    | some(o) =>
-      if S.is-srcloc(o.definition-bind-site): E.right([list: o.definition-bind-site])
-      else: E.left("Definition is a builtin with no source location")
-      end
+end
+
+fun definition-site(o :: CS.BindOrigin) -> E.Either<String, List<S.Srcloc>>:
+  if S.is-srcloc(o.definition-bind-site): E.right([list: o.definition-bind-site])
+  else: E.left("Definition is a builtin with no source location")
   end
 end
 
