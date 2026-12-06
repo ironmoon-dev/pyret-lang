@@ -521,32 +521,6 @@ fun run(path, options, subsequent-command-line-arguments):
   end
 end
 
-fun query-worklist(options, program) -> List<CL.ToCompile>:
-  # a query keys user modules by their source, so only builtins come compiled
-  builtins-file-cache = make-file-cache().{
-    cached-available: lam(basedir, uri, name, mtime):
-      if CL.is-builtin-module(uri): file-cached-available(basedir, uri, name, mtime)
-      else: none
-      end
-    end
-  }
-  find-module = module-finder-with(builtins-file-cache, _, _)
-  base = find-module({
-    current-load-path: Filesystem.resolve(options.base-dir),
-    cache-base-dir: options.compiled-cache,
-    compiled-read-only-dirs: options.compiled-read-only.map(Filesystem.resolve),
-    url-file-mode: options.url-file-mode,
-    logical: none
-  }, CS.dependency("file", [list: program]))
-  CL.compile-worklist(find-module, base.locator, base.context)
-end
-
-fun compile-for-query(options, worklist :: List<CL.ToCompile>, store :: CL.Store<CL.ModuleResult>)
-  -> List<CL.ModuleResult>:
-  doc: "The worklist's modules' results, each after its dependencies', so the program's is last"
-  CL.compile-program-memoized(worklist, store, options.{query: true})
-end
-
 fun build-program(path, options, stats) block:
   doc: ```Returns the program as a JavaScript AST of module list and dependency map,
           and its native dependencies as a list of strings```
@@ -706,3 +680,68 @@ end
 
 # backwards compatibility
 module-finder = module-finder-with(make-file-cache(), _, _)
+
+type QueryCache = {
+  results :: CL.Store<CL.ModuleResult>,
+  parses :: CL.Store<CL.PyretCode>,
+  builtins :: SD.MutableStringDict<CL.Locator>
+}
+
+fun query-cache() -> QueryCache:
+  doc: "A build fixes the builtins, so a server holds their locators for good"
+  { results: CL.memory-store(), parses: CL.memory-store(), builtins: [SD.mutable-string-dict:] }
+end
+
+fun with-stored-parse(locator :: CL.Locator, parses :: CL.Store<CL.PyretCode>) -> CL.Locator:
+  locator.{
+    method get-module(self):
+      uri = self.uri()
+      key = crypto.sha256(self.get-source())
+      cases(Option) parses.get(uri, key) block:
+        | some(parsed) => parsed
+        | none =>
+          parsed = locator.get-module()
+          parses.put(uri, key, parsed)
+          parsed
+      end
+    end
+  }
+end
+
+# a query keys user modules by their source, so only builtins come compiled
+builtins-file-cache = make-file-cache().{
+  cached-available: lam(basedir, uri, name, mtime):
+    if CL.is-builtin-module(uri): file-cached-available(basedir, uri, name, mtime)
+    else: none
+    end
+  end
+}
+
+fun query-worklist(options, program, cache :: QueryCache) -> List<CL.ToCompile>:
+  fun find-module(ctxt, dep):
+    cases(CS.Dependency) dep block:
+      | builtin(modname) =>
+        when not(cache.builtins.has-key-now(modname)):
+          cache.builtins.set-now(modname, module-finder-with(builtins-file-cache, ctxt, dep).locator)
+        end
+        CL.located(cache.builtins.get-value-now(modname), ctxt)
+      | dependency(_, _) =>
+        found = module-finder-with(builtins-file-cache, ctxt, dep)
+        CL.located(with-stored-parse(found.locator, cache.parses), found.context)
+    end
+  end
+  base = find-module({
+    current-load-path: Filesystem.resolve(options.base-dir),
+    cache-base-dir: options.compiled-cache,
+    compiled-read-only-dirs: options.compiled-read-only.map(Filesystem.resolve),
+    url-file-mode: options.url-file-mode,
+    logical: none
+  }, CS.dependency("file", [list: program]))
+  CL.compile-worklist(find-module, base.locator, base.context)
+end
+
+fun compile-for-query(options, worklist :: List<CL.ToCompile>, cache :: QueryCache)
+  -> List<CL.ModuleResult>:
+  doc: "The worklist's modules' results, each after its dependencies', so the program's is last"
+  CL.compile-program-memoized(worklist, cache.results, options.{query: true})
+end

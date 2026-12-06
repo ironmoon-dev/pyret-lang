@@ -16,57 +16,67 @@ fun write(path :: String, lines :: List<String>):
   FS.write-file-string(path, lines.join-str("\n"))
 end
 
-fun query(store :: CL.Store<CL.ModuleResult>) -> List<CL.ModuleResult>:
+fun query(cache) -> List<CL.ModuleResult>:
   options = CS.default-compile-options.{compiled-cache: "tests/compiled"}
-  CLI.compile-for-query(options, CLI.query-worklist(options, main), store)
+  CLI.compile-for-query(options, CLI.query-worklist(options, main, cache), cache)
 end
 
-fun error-sites(store :: CL.Store<CL.ModuleResult>) -> List<{String; Number}>:
-  for map({_; loc} from Q.get-diagnostics(query(store).map(_.loadable))):
+fun error-sites(cache) -> List<{String; Number}>:
+  for map({_; loc} from Q.get-diagnostics(query(cache).map(_.loadable))):
     {P.basename(loc.value.source, ""); loc.value.start-line}
   end
 end
 
-fun definition-line(store :: CL.Store<CL.ModuleResult>, line :: Number, col :: Number) -> Number:
-  Q.jump-to-def(query(store).last().names, line, col).v.first.start-line
+fun definition-line(cache, line :: Number, col :: Number) -> Number:
+  Q.jump-to-def(query(cache).last().names, line, col).v.first.start-line
 end
 
-fun compiled-by(store :: CL.Store<CL.ModuleResult>) -> Number block:
+fun counting-puts<a>(store :: CL.Store<a>, counted :: (-> Nothing)) -> CL.Store<a>:
+  store.{
+    put: lam(uri, key, value) block:
+      counted()
+      store.put(uri, key, value)
+    end
+  }
+end
+
+fun compiled-and-parsed(cache) -> {Number; Number} block:
   var compiled = 0
-  query(store.{ put: lam(uri, key, result) block:
-        compiled := compiled + 1
-        store.put(uri, key, result)
-      end })
-  compiled
+  var parsed = 0
+  query(cache.{
+      results: counting-puts(cache.results, lam(): compiled := compiled + 1 end),
+      parses: counting-puts(cache.parses, lam(): parsed := parsed + 1 end)
+    })
+  {compiled; parsed}
 end
 
 check "a query sees an edit to a module the program imports":
-  store = CL.memory-store()
+  cache = CLI.query-cache()
   write(lib, [list: "provide *", "fun double(n): n * 2 end"])
   write(main, [list: "include file(\"lib.arr\")", "x = double(2)"])
-  error-sites(store) is empty
+  error-sites(cache) is empty
   write(lib, [list: "provide *", "fun triple(n): n * 3 end"])
-  error-sites(store) is [list: {"main.arr"; 2}]
+  error-sites(cache) is [list: {"main.arr"; 2}]
 end
 
 check "a query sees an edit to the program itself":
-  store = CL.memory-store()
+  cache = CLI.query-cache()
   write(main, [list: "fun f(): 1 end", "x = f()"])
-  definition-line(store, 2, 4) is 1
+  definition-line(cache, 2, 4) is 1
   write(main, [list: "", "", "fun f(): 1 end", "x = f()"])
-  definition-line(store, 4, 4) is 3
+  definition-line(cache, 4, 4) is 3
 end
 
-check "a query compiles only the modules whose inputs changed":
-  store = CL.memory-store()
+check "a query compiles only the modules whose inputs changed, and parses only those edited":
+  cache = CLI.query-cache()
   write(lib, [list: "provide *", "fun double(n): n * 2 end"])
   write(main, [list: "include file(\"lib.arr\")", "x = double(2)"])
-  query(store)
-  compiled-by(store) is 0
+  query(cache)
+  compiled-and-parsed(cache) is {0; 0}
   write(lib, [list: "provide *", "fun double(n): n + n end"])
-  compiled-by(store) is 1
+  compiled-and-parsed(cache) is {1; 1}
   write(lib, [list: "provide *", "", "fun double(n): n + n end"])
-  compiled-by(store) is 2
+  compiled-and-parsed(cache) is {2; 1}
 end
 
 check "a memory store holds only the newest value put for each uri":
