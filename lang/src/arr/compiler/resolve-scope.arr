@@ -688,15 +688,16 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
     add-site(NI.use-site(l, atom))
     atom
   end
-  fun resolve-desugared-check(visitor, _check) block:
+  fun resolve-unrecorded<a>(resolve :: ( -> a)) -> a block:
     doc: ```
-         Resolves a where block that desugar-check already made into one of
-         the module's checks, which reports its errors and holds its names, so
-         this copy's errors and name sites are dropped.
+         Resolves code whose errors and name sites are recorded where it is
+         resolved again: a where or check block desugar-check also copied into
+         the module's checks, or a function's annotations read again for its
+         hover type. This resolution's errors and sites are dropped.
          ```
     saved-errors = name-errors
     saved-sites = name-sites
-    resolved = visitor.option(_check)
+    resolved = resolve()
     name-errors := saved-errors
     name-sites := saved-sites
     resolved
@@ -1617,7 +1618,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
       with-params = self.{type-env: env}
       result = A.s-data-expr(l, name-l, name, namet, atoms.reverse(),
         mixins.map(_.visit(with-params)), variants.map(_.visit(with-params)),
-        shared-members.map(_.visit(with-params)), _check-loc, resolve-desugared-check(with-params, _check))
+        shared-members.map(_.visit(with-params)), _check-loc, resolve-unrecorded(lam(): with-params.option(_check) end))
       datatypes.set-now(name, result)
       result
     end,
@@ -1642,8 +1643,11 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
       end
       with-params-and-args = with-params.{env: env}
       new-body = body.visit(with-params-and-args)
-      new-check = resolve-desugared-check(with-params, _check) # Maybe should be self?  Are any type params visible here?
+      new-check = resolve-unrecorded(lam(): with-params.option(_check) end) # Maybe should be self?  Are any type params visible here?
       A.s-lam(l, name, ty-atoms.reverse(), new-args, ann.visit(with-params), doc, new-body, _check-loc, new-check, blocky)
+    end,
+    method s-check(self, l, name, body, keyword-check):
+      A.s-check(l, name, resolve-unrecorded(lam(): body.visit(self) end), keyword-check)
     end,
     method s-method(self, l, name, params, args, ann, doc, body, _check-loc, _check, blocky):
       {ty-env; ty-atoms} = for fold(acc from {self.type-env; empty }, param from params):

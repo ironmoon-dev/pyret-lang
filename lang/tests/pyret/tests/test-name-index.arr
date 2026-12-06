@@ -158,6 +158,25 @@ check "a where block's names resolve once":
   spans-of-name-at(index, point-in(prog, 5, 4)) is [list: {4; 2; 3}, {5; 4; 5}]
 end
 
+check "a check block's names resolve once":
+  prog = [list:
+      "check:",
+      "  a = 1",
+      "  a is 1",
+      "end"]
+  index = resolved-index(prog)
+  name-at(index, point-in(prog, 2, 2)) is some("a")
+  spans-of-name-at(index, point-in(prog, 3, 2)) is [list: {2; 2; 3}, {3; 2; 3}]
+end
+
+check "a refinement in a function's return annotation resolves once":
+  prog = [list:
+      "fun pos(n) -> Boolean: n > 0 end",
+      "fun f(n) -> Number%(pos): n end"]
+  index = resolved-index(prog)
+  name-at(index, point-in(prog, 2, 20)) is some("pos")
+end
+
 check "provided names are uses":
   prog = [list:
       "provide { g: f } end",
