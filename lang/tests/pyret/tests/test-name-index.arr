@@ -106,11 +106,19 @@ check "atom-at is the last site starting at or before the point, if it holds the
 end
 
 fun resolved-index(lines :: List<String>) -> NI.NameIndex block:
-  cache = CLI.make-in-memory-cache()
   locator = C.string-to-named-locator(lines.join-str("\n"), "name-index-test")
-  worklist = CL.compile-worklist(CLI.module-finder, locator, CLI.default-test-context)
-  CL.compile-program(worklist, CS.default-compile-options.{cache-manager: cache, query: true})
-  NI.make-name-index(cache.get-named-result(locator.uri()).value.name-sites)
+  var resolved = none
+  CL.compile-program(CL.compile-worklist(CLI.module-finder, locator, CLI.default-test-context),
+    CS.default-compile-options.{
+      collect-all: true,
+      method on-compile(self, compiled, loadable, trace) block:
+        when compiled.uri() == locator.uri():
+          resolved := trace.find(lam(p): p.name == "Resolved names" end)
+        end
+        loadable
+      end
+    })
+  resolved.value.result.name-index()
 end
 
 fun point-in(lines :: List<String>, line :: Number, col :: Number) -> S.Srcloc:

@@ -1835,7 +1835,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
     end,
   }
   resolved-ast = p.visit(names-visitor)
-  C.resolved-names(resolved-ast, name-errors, C.computed-env(module-bindings, bindings, type-bindings, datatypes, final-visitor.module-env, final-visitor.env, final-visitor.type-env), name-sites)
+  C.resolved-names(resolved-ast, name-errors, C.computed-env(module-bindings, bindings, type-bindings, datatypes, final-visitor.module-env, final-visitor.env, final-visitor.type-env), name-sites, none)
 end
 
 
@@ -1923,7 +1923,7 @@ fun check-unbound-ids-bad-assignments(ast :: A.Program, resolved :: C.NameResolu
 where:
   p = PP.surface-parse(_, "test")
   px = p("x")
-  resolved = C.resolved-names(px, empty, C.computed-env([SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.string-dict:], [SD.string-dict:], [SD.string-dict:]), empty)
+  resolved = C.resolved-names(px, empty, C.computed-env([SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.mutable-string-dict:], [SD.string-dict:], [SD.string-dict:], [SD.string-dict:]), empty, none)
   unbound1 = check-unbound-ids-bad-assignments(px, resolved, C.no-builtins)
   unbound1.length() is 1
 end
