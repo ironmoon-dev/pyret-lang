@@ -154,8 +154,20 @@ data NameResolution:
       ast :: A.Program,
       errors :: List<CompileError>,
       env :: ComputedEnvironment,
-      name-sites :: List<NI.NameSite>
+      name-sites :: List<NI.NameSite>,
+      ref index :: Option<NI.NameIndex>
      )
+sharing:
+  method name-index(self) -> NI.NameIndex:
+    doc: "The index of the name sites, built on the first call and kept for later ones."
+    cases(Option) self!index block:
+      | some(index) => index
+      | none =>
+        index = NI.make-name-index(self.name-sites)
+        self!{index: some(index)}
+        index
+    end
+  end
 end
 
 # Used to describe when additional module imports should be added to a
