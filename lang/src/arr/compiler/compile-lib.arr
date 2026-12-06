@@ -336,7 +336,9 @@ fun compile-program-memoized(worklist :: List<ToCompile>, store :: Store<ModuleR
       | some(r) => r
       | none =>
         provide-map = dict-map(w.dependency-map, lam(_, l): l.uri() end)
-        {loadable; _; names} = compile-module(w.locator, provide-map, modules, options)
+        options.before-compile(w.locator)
+        {loadable; trace; names} = compile-module(w.locator, provide-map, modules, options)
+        options.on-compile(w.locator, loadable, trace)
         interface-key =
           if builtin: uri
           else: hash({AL.compile-provides(loadable.provides).to-ugly-source(); deps})

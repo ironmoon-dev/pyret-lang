@@ -521,8 +521,7 @@ fun run(path, options, subsequent-command-line-arguments):
   end
 end
 
-fun compile-for-query(options, program, store :: CL.Store<CL.ModuleResult>) -> List<CL.ModuleResult>:
-  doc: "The program's modules' results, each after its dependencies', so the program's is last"
+fun query-worklist(options, program) -> List<CL.ToCompile>:
   # a query keys user modules by their source, so only builtins come compiled
   builtins-file-cache = make-file-cache().{
     cached-available: lam(basedir, uri, name, mtime):
@@ -539,8 +538,13 @@ fun compile-for-query(options, program, store :: CL.Store<CL.ModuleResult>) -> L
     url-file-mode: options.url-file-mode,
     logical: none
   }, CS.dependency("file", [list: program]))
-  wl = CL.compile-worklist(find-module, base.locator, base.context)
-  CL.compile-program-memoized(wl, store, options.{query: true})
+  CL.compile-worklist(find-module, base.locator, base.context)
+end
+
+fun compile-for-query(options, worklist :: List<CL.ToCompile>, store :: CL.Store<CL.ModuleResult>)
+  -> List<CL.ModuleResult>:
+  doc: "The worklist's modules' results, each after its dependencies', so the program's is last"
+  CL.compile-program-memoized(worklist, store, options.{query: true})
 end
 
 fun build-program(path, options, stats) block:

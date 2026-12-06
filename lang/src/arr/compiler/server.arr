@@ -105,8 +105,55 @@ fun compile(options):
   )
 end
 
-fun query-compile(options, store):
-  CLI.compile-for-query(get-compile-opts(options), options.get-value("program"), store)
+fun module-json(name, ms, trace) -> J.JSON:
+  phases = for fold(d from [SD.string-dict:], p from trace): d.set(p.name, J.j-num(p.time)) end
+  J.j-obj([SD.string-dict: "name", J.j-str(name), "ms", J.j-num(ms), "phases", J.j-obj(phases)])
+end
+
+fun query-timer(query):
+  doc: ```
+    One query's times as a JSON line for the latency bench: each stage since
+    the one marked before it, the store's hits and misses, and each module
+    compiled, with its compile-lib phases.
+  ```
+  var last = time-now()
+  var stages = [SD.string-dict: "pyret-query", J.j-str(query)]
+  counts = [SD.mutable-string-dict: "hits", 0, "misses", 0]
+  var started = 0
+  var modules = empty
+  fun count(name): counts.set-now(name, counts.get-value-now(name) + 1) end
+  {
+    method mark(_, stage) block:
+      now = time-now()
+      stages := stages.set(stage, J.j-num(now - last))
+      last := now
+    end,
+    method counting(_, store :: CL.Store<CL.ModuleResult>):
+      store.{
+        get: lam(uri, key) block:
+          r = store.get(uri, key)
+          count(if is-some(r): "hits" else: "misses" end)
+          r
+        end
+      }
+    end,
+    method options(_, options):
+      options.{
+        collect-times: true,
+        before-compile: lam(_): started := time-now() end,
+        on-compile: lam(locator, loadable, trace) block:
+          modules := link(module-json(locator.name(), time-now() - started, trace), modules)
+          loadable
+        end
+      }
+    end,
+    method line(_):
+      with-counts = for SD.fold-keys-now(d from stages, k from counts):
+        d.set(k, J.j-num(counts.get-value-now(k)))
+      end
+      J.j-obj(with-counts.set("modules", J.j-arr(modules.reverse()))).serialize()
+    end
+  }
 end
 
 fun on-compile(pyret-dir, msg, send-message):
@@ -138,14 +185,10 @@ fun serialize-diagnostic(msg, maybe-loc):
   end
 end
 
-fun send-check-result(diagnostics, send-message):
-  serialized = diagnostics.map(lam(d):
-    serialize-diagnostic(d.{0}, d.{1})
-  end)
-  d = [SD.string-dict:
+fun check-result(diagnostics) -> J.JSON:
+  J.j-obj([SD.string-dict:
     "type", J.j-str("check-success"),
-    "diagnostics", J.j-arr(serialized)]
-  send-message(J.j-obj(d).serialize())
+    "diagnostics", J.j-arr(diagnostics.map(lam(d): serialize-diagnostic(d.{0}, d.{1}) end))])
 end
 
 fun locations-json(locs :: List<SL.Srcloc>) -> J.JSON:
@@ -160,11 +203,126 @@ fun locations-json(locs :: List<SL.Srcloc>) -> J.JSON:
   end)
 end
 
-fun on-query(pyret-dir, store, query, compile-opts, query-opts, send-message):
+fun failure(query) -> J.JSON:
+  J.j-obj([SD.string-dict: "type", J.j-str(query + "-failure")])
+end
+
+fun query-response(query, result, err) -> J.JSON:
+  # NOTE: Each query is responsible for its own response serialization
+  # here, since response shapes differ per feature.
+  cases(E.Either) result block:
+    | right(exn) =>
+      rendered = exn-unwrap(exn).render-reason()
+      if query == "check" block:
+        msg = RED.display-to-string(rendered, tostring, empty)
+        # Parse errors have a .loc field directly; other exceptions may not.
+        exn-obj = exn-unwrap(exn)
+        maybe-loc = cases(E.Either) run-task(lam():
+          l = exn-obj.loc
+          if SL.is-srcloc(l): some(l) else: none end
+        end):
+          | left(loc-result) => loc-result
+          | right(_) => Q.first-srcloc(rendered)
+        end
+        check-result([list: {msg; maybe-loc}])
+      else:
+        err-str = RED.display-to-string(rendered, tostring, empty)
+        err(err-str + "\n")
+        failure(query)
+      end
+    | left(info-result) =>
+      ask:
+        | query == "jump-to-def" then:
+          cases(E.Either) info-result block:
+            | left(error-str) =>
+              err("jump-to-def: no result (errors: " + error-str + ")\n")
+              failure(query)
+            | right(locs) =>
+              J.j-obj([SD.string-dict:
+                "type", J.j-str("jump-to-def-success"),
+                "locations", locations-json(locs)
+              ])
+          end
+        | query == "hover" then:
+          cases(E.Either) info-result block:
+            | left(error-str) =>
+              err("hover: no result (errors: " + error-str + ")\n")
+              failure(query)
+            | right(hover-info) =>
+              ann-json = if A.is-a-blank(hover-info.ann):
+                J.j-null
+              else:
+                J.j-str(hover-info.ann.tosource().pretty(40).join-str("\n"))
+              end
+              J.j-obj([SD.string-dict:
+                "type", J.j-str("hover-success"),
+                "name", J.j-str(hover-info.name),
+                "ann", ann-json,
+                "doc", J.j-str(hover-info.docstring),
+              ])
+          end
+        | query == "find-all-references" then:
+          cases(E.Either) info-result block:
+            | left(error-str) =>
+              err("find-all-references: no result (errors: " + error-str + ")\n")
+              failure(query)
+            | right(locs) =>
+              J.j-obj([SD.string-dict:
+                "type", J.j-str("find-all-references-success"),
+                "locations", locations-json(locs)
+              ])
+          end
+        | query == "rename" then:
+          cases(E.Either) info-result block:
+            | left(error-str) =>
+              err("rename: " + error-str + "\n")
+              J.j-obj([SD.string-dict: "type", J.j-str("rename-failure"), "reason", J.j-str(error-str)])
+            | right(found) =>
+              {name; locs} = found
+              J.j-obj([SD.string-dict:
+                "type", J.j-str("rename-success"),
+                "name", J.j-str(name),
+                "locations", locations-json(locs)
+              ])
+          end
+        | query == "document-symbols" then:
+          cases(E.Either) info-result block:
+            | left(error-str) =>
+              err("document-symbols: " + error-str + "\n")
+              failure(query)
+            | right(symbols) =>
+              json-symbols = for map(sym from symbols):
+                srcloc = sym.{2}
+                J.j-obj([SD.string-dict:
+                  "name", J.j-str(sym.{0}),
+                  "kind", J.j-str(sym.{1}),
+                  "start-line", J.j-num(srcloc.start-line),
+                  "start-column", J.j-num(srcloc.start-column),
+                  "end-line", J.j-num(srcloc.end-line),
+                  "end-column", J.j-num(srcloc.end-column)
+                ])
+              end
+              J.j-obj([SD.string-dict:
+                "type", J.j-str("document-symbols-success"),
+                "symbols", J.j-arr(json-symbols)
+              ])
+          end
+        | query == "check" then:
+          check-result(info-result)
+      end
+  end
+end
+
+fun on-query(pyret-dir, store, query, compile-opts, query-opts, send-message) block:
+  timer = query-timer(query)
   shadow compile-opts = handle-compile-opts(pyret-dir, compile-opts, send-message)
   shadow query-opts = J.read-json(query-opts).native()
-  result = run-task(lam():
-    results = query-compile(compile-opts, store)
+  options = timer.options(get-compile-opts(compile-opts))
+  result = run-task(lam() block:
+    worklist = CLI.query-worklist(options, compile-opts.get-value("program"))
+    timer.mark("worklist")
+    results = CLI.compile-for-query(options, worklist, timer.counting(store))
+    timer.mark("compile")
     names = results.last().names
     # NOTE: To add a new query feature, add a case here and a function in
     # query.arr.
@@ -191,123 +349,11 @@ fun on-query(pyret-dir, store, query, compile-opts, query-opts, send-message):
         Q.get-diagnostics(results.map(_.loadable))
     end
   end)
-
-  err = compile-opts.get-value("log-error")
-
-  cases(E.Either) result block:
-    | right(exn) =>
-      rendered = exn-unwrap(exn).render-reason()
-      if query == "check" block:
-        msg = RED.display-to-string(rendered, tostring, empty)
-        # Parse errors have a .loc field directly; other exceptions may not.
-        exn-obj = exn-unwrap(exn)
-        maybe-loc = cases(E.Either) run-task(lam():
-          l = exn-obj.loc
-          if SL.is-srcloc(l): some(l) else: none end
-        end):
-          | left(loc-result) => loc-result
-          | right(_) => Q.first-srcloc(rendered)
-        end
-        send-check-result([list: {msg; maybe-loc}], send-message)
-      else:
-        err-str = RED.display-to-string(rendered, tostring, empty)
-        err(err-str + "\n")
-        d = [SD.string-dict: "type", J.j-str(query + "-failure")]
-        send-message(J.j-obj(d).serialize())
-      end
-    | left(info-result) =>
-      # NOTE: Each query is responsible for its own response serialization
-      # here, since response shapes differ per feature.
-      ask:
-        | query == "jump-to-def" then:
-          cases(E.Either) info-result block:
-            | left(error-str) =>
-              err("jump-to-def: no result (errors: " + error-str + ")\n")
-              d = [SD.string-dict: "type", J.j-str("jump-to-def-failure")]
-              send-message(J.j-obj(d).serialize())
-            | right(locs) =>
-              d = [SD.string-dict:
-                "type", J.j-str("jump-to-def-success"),
-                "locations", locations-json(locs)
-              ]
-              send-message(J.j-obj(d).serialize())
-          end
-        | query == "hover" then:
-          cases(E.Either) info-result block:
-            | left(error-str) =>
-              err("hover: no result (errors: " + error-str + ")\n")
-              d = [SD.string-dict: "type", J.j-str("hover-failure")]
-              send-message(J.j-obj(d).serialize())
-            | right(hover-info) =>
-              ann-json = if A.is-a-blank(hover-info.ann):
-                J.j-null
-              else:
-                J.j-str(hover-info.ann.tosource().pretty(40).join-str("\n"))
-              end
-              d = [SD.string-dict:
-                "type", J.j-str("hover-success"),
-                "name", J.j-str(hover-info.name),
-                "ann", ann-json,
-                "doc", J.j-str(hover-info.docstring),
-              ]
-              send-message(J.j-obj(d).serialize())
-          end
-        | query == "find-all-references" then:
-          cases(E.Either) info-result block:
-            | left(error-str) =>
-              err("find-all-references: no result (errors: " + error-str + ")\n")
-              d = [SD.string-dict: "type", J.j-str("find-all-references-failure")]
-              send-message(J.j-obj(d).serialize())
-            | right(locs) =>
-              d = [SD.string-dict:
-                "type", J.j-str("find-all-references-success"),
-                "locations", locations-json(locs)
-              ]
-              send-message(J.j-obj(d).serialize())
-          end
-        | query == "rename" then:
-          cases(E.Either) info-result block:
-            | left(error-str) =>
-              err("rename: " + error-str + "\n")
-              d = [SD.string-dict: "type", J.j-str("rename-failure"), "reason", J.j-str(error-str)]
-              send-message(J.j-obj(d).serialize())
-            | right(found) =>
-              {name; locs} = found
-              d = [SD.string-dict:
-                "type", J.j-str("rename-success"),
-                "name", J.j-str(name),
-                "locations", locations-json(locs)
-              ]
-              send-message(J.j-obj(d).serialize())
-          end
-        | query == "document-symbols" then:
-          cases(E.Either) info-result block:
-            | left(error-str) =>
-              err("document-symbols: " + error-str + "\n")
-              d = [SD.string-dict: "type", J.j-str("document-symbols-failure")]
-              send-message(J.j-obj(d).serialize())
-            | right(symbols) =>
-              json-symbols = for map(sym from symbols):
-                srcloc = sym.{2}
-                J.j-obj([SD.string-dict:
-                  "name", J.j-str(sym.{0}),
-                  "kind", J.j-str(sym.{1}),
-                  "start-line", J.j-num(srcloc.start-line),
-                  "start-column", J.j-num(srcloc.start-column),
-                  "end-line", J.j-num(srcloc.end-line),
-                  "end-column", J.j-num(srcloc.end-column)
-                ])
-              end
-              d = [SD.string-dict:
-                "type", J.j-str("document-symbols-success"),
-                "symbols", J.j-arr(json-symbols)
-              ]
-              send-message(J.j-obj(d).serialize())
-          end
-        | query == "check" then:
-          send-check-result(info-result, send-message)
-      end
-    end
+  timer.mark(if E.is-left(result): "lookup" else: "failed" end)
+  response = query-response(query, result, compile-opts.get-value("log-error")).serialize()
+  timer.mark("json")
+  send-message(response)
+  print-error(timer.line() + "\n")
 end
 
 fun serve(port, pyret-dir):
