@@ -17,7 +17,7 @@ fun at-name<a>(names :: Option<CS.NameResolution>, point :: S.Srcloc,
   cases(Option) names:
     | none => E.left("Resolved AST not available")
     | some(named-result) =>
-      index = NI.make-name-index(named-result.name-sites)
+      index = named-result.name-index()
       cases(Option) index.atom-at(point):
         | none => E.left("Did not select a name")
         | some(atom) => answer(named-result, index, atom)
