@@ -1,5 +1,6 @@
 data Shape:
 #    ^^^^^ @Shape
+# <- diagnostic -> nothing
   | circle(radius :: Number)
 #   ^^^^^^ @circle
 #          ^^^^^^ references -> @self

@@ -341,18 +341,18 @@ fun on-query(pyret-dir, cache, query, compile-opts, query-opts, send-message) bl
     results = CLI.compile-for-query(options, worklist, counted)
     timer.mark("compile")
     names = results.last().names
-    point = cursor(compile-opts.get-value("program"), query-opts)
+    fun point(): cursor(compile-opts.get-value("program"), query-opts) end
     # NOTE: To add a new query feature, add a case here and a function in
     # query.arr.
     ask:
       | query == "jump-to-def" then:
-        Q.jump-to-def(names, point)
+        Q.jump-to-def(names, point())
       | query == "hover" then:
-        Q.hover(names, point)
+        Q.hover(names, point())
       | query == "find-all-references" then:
-        Q.references(names, point)
+        Q.references(names, point())
       | query == "rename" then:
-        Q.rename-sites(names, point)
+        Q.rename-sites(names, point())
       | query == "document-symbols" then:
         Q.document-symbols(names)
       | query == "check" then:

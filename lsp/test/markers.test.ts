@@ -15,6 +15,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import * as path from "node:path";
 import {
   createProtocolConnection,
+  Diagnostic,
   Location,
   LocationLink,
   Range,
@@ -84,6 +85,9 @@ const show = (r: Range) => `${r.start.line}:${r.start.character}-${r.end.line}:$
 function answered(answer: unknown, uri: string): string[] {
   const at = (u: string, r: Range) => (u === uri ? show(r) : `${u} ${show(r)}`);
   if (answer === null || answer === undefined) return [];
+  if (typeof answer === "object" && "items" in answer && Array.isArray(answer.items)) {
+    return (answer.items as Diagnostic[]).map((d) => show(d.range));
+  }
   if (WorkspaceEdit.is(answer)) {
     return Object.entries(answer.changes ?? {}).flatMap(([u, edits]) => edits.map((e) => at(u, e.range)));
   }
