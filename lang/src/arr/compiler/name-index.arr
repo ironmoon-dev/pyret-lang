@@ -4,7 +4,6 @@ provide-types *
 import ast as A
 import srcloc as S
 import string-dict as SD
-import lists as L
 
 data NameSite:
   | binding-site(l :: A.Loc, atom :: A.Name)
@@ -14,6 +13,7 @@ end
 data NameIndex:
   | name-index(
       sites :: RawArray<NameSite>,
+      written :: SD.StringDict<List<A.Loc>>,
       definitions :: SD.StringDict<List<A.Loc>>)
 sharing:
   method atom-at(self, point :: S.Srcloc) -> Option<A.Name>:
@@ -40,9 +40,7 @@ sharing:
   end,
   method sites-of(self, atom :: A.Name) -> List<A.Loc>:
     doc: "The locs of the atom's written sites, in source order."
-    for L.filter-map(s from raw-array-to-list(self.sites)):
-      if s.atom.key() == atom.key(): some(s.l) else: none end
-    end
+    self.written.get(atom.key()).or-else(empty)
   end
 end
 
@@ -63,12 +61,7 @@ fun make-name-index(sites :: List<NameSite>) -> NameIndex:
         end
     end
   end.reverse()
-  definitions = for fold(defs from [SD.string-dict:], s from located.filter(is-binding-site)):
-    k = s.atom.key()
-    locs = defs.get(k).or-else(empty)
-    if locs.member(s.l): defs else: defs.set(k, locs + [list: s.l]) end
-  end
-  name-index(raw-array-from-list(lookup), definitions)
+  name-index(raw-array-from-list(lookup), locs-by-atom(lookup), locs-by-atom(located.filter(is-binding-site)))
 end
 
 data NameIndexError:
@@ -81,6 +74,16 @@ fun in-source-order(sites :: List<NameSite>) -> List<NameSite>:
        sites recorded in (reverse) source order it is quadratic.
        ```
   sites.stable-sort-by(lam(a, b): a.l.before(b.l) end, lam(a, b): a.l.start-char == b.l.start-char end)
+end
+
+fun locs-by-atom(sites :: List<NameSite>) -> SD.StringDict<List<A.Loc>>:
+  doc: "Each atom's distinct locs, in the order of sites (source order)."
+  reversed = for fold(found from [SD.string-dict:], s from sites):
+    k = s.atom.key()
+    locs = found.get(k).or-else(empty)
+    if is-link(locs) and (locs.first == s.l): found else: found.set(k, link(s.l, locs)) end
+  end
+  for fold(found from reversed, k from reversed.keys-list()): found.set(k, found.get-value(k).reverse()) end
 end
 
 fun same-site(a :: NameSite, b :: NameSite) -> Boolean:

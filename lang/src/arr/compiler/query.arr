@@ -8,7 +8,6 @@ import srcloc as S
 import error-display as ED
 import ast as A
 import render-error-display as RED
-import lists as L
 import file("compile-structs.arr") as CS
 import file("name-index.arr") as NI
 
@@ -78,7 +77,7 @@ fun rename-sites(names :: Option<CS.NameResolution>, point :: S.Srcloc)
       | none => E.left(atom.toname() + " is defined in another module")
       | some(binders) =>
         if binders.any(_.synthetic): E.left(atom.toname() + " is made by the compiler from another name")
-        else: E.right({atom.toname(); L.distinct(binders + index.sites-of(atom))})
+        else: E.right({atom.toname(); index.sites-of(atom)})
         end
     end
   end)
