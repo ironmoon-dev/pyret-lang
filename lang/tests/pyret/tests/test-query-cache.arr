@@ -32,9 +32,9 @@ end
 
 fun compiled-by(store :: CL.Store<CL.ModuleResult>) -> Number block:
   var compiled = 0
-  query(store.{ put: lam(key, result) block:
+  query(store.{ put: lam(uri, key, result) block:
         compiled := compiled + 1
-        store.put(key, result)
+        store.put(uri, key, result)
       end })
   compiled
 end
@@ -66,4 +66,15 @@ check "a query compiles only the modules whose inputs changed":
   compiled-by(store) is 1
   write(lib, [list: "provide *", "", "fun double(n): n + n end"])
   compiled-by(store) is 2
+end
+
+check "a memory store holds only the newest value put for each uri":
+  store = CL.memory-store()
+  store.put("a", "1", "a1")
+  store.put("b", "1", "b1")
+  store.put("a", "2", "a2")
+  store.get("a", "1") is none
+  store.get("a", "2") is some("a2")
+  store.get("b", "1") is some("b1")
+  store.get("b", "2") is none
 end
