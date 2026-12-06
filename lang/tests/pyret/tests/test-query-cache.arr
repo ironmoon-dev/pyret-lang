@@ -4,6 +4,7 @@ import file("../../../src/arr/compiler/compile-lib.arr") as CL
 import file("../../../src/arr/compiler/compile-structs.arr") as CS
 import file("../../../src/arr/compiler/cli-module-loader.arr") as CLI
 import file("../../../src/arr/compiler/query.arr") as Q
+import srcloc as S
 
 dir = FS.resolve("tests/compiled/query-cache")
 when not(FS.exists(dir)):
@@ -28,7 +29,10 @@ fun error-sites(cache) -> List<{String; Number}>:
 end
 
 fun definition-line(cache, line :: Number, col :: Number) -> Number:
-  Q.jump-to-def(query(cache).last().names, line, col).v.first.start-line
+  lines = string-split-all(FS.read-file-string(main), "\n")
+  offset = for fold(n from col, l from lines.take(line - 1)): n + string-length(l) + 1 end
+  point = S.srcloc(main, line, col, offset, line, col, offset, false)
+  Q.jump-to-def(query(cache).last().names, point).v.first.start-line
 end
 
 fun counting-puts<a>(store :: CL.Store<a>, counted :: (-> Nothing)) -> CL.Store<a>:
