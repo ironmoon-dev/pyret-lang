@@ -68,7 +68,7 @@ end
 type Loadable = CS.Loadable
 module-as-string = CS.module-as-string
 
-type Store<a> = { get :: (String -> Option<a>), put :: (String, a -> Nothing) }
+type Store<a> = { get :: (URI, String -> Option<a>), put :: (URI, String, a -> Nothing) }
 
 data ModuleResult:
   | module-result(loadable :: Loadable, names :: Option<CS.NameResolution>, interface-key :: String)
@@ -299,8 +299,17 @@ fun compile-program(worklist, options):
 end
 
 fun memory-store<a>() -> Store<a>:
-  dict = [SD.mutable-string-dict:]
-  { get: dict.get-now, put: dict.set-now }
+  doc: "Holds only the newest value put for each uri."
+  newest = [SD.mutable-string-dict:]
+  {
+    get: lam(uri, key):
+      cases(Option) newest.get-now(uri):
+        | some(entry) => if entry.key == key: some(entry.value) else: none end
+        | none => none
+      end
+    end,
+    put: lam(uri, key, value): newest.set-now(uri, {key: key, value: value}) end
+  }
 end
 
 fun compile-program-memoized(worklist :: List<ToCompile>, store :: Store<ModuleResult>, options)
@@ -323,7 +332,7 @@ fun compile-program-memoized(worklist :: List<ToCompile>, store :: Store<ModuleR
       {k; interface-keys.get-value-now(w.dependency-map.get-value-now(k).uri())}
     end
     key = if builtin: uri else: hash({uri; w.locator.get-source(); options-key; deps}) end
-    result = cases(Option) store.get(key) block:
+    result = cases(Option) store.get(uri, key) block:
       | some(r) => r
       | none =>
         provide-map = dict-map(w.dependency-map, lam(_, l): l.uri() end)
@@ -333,7 +342,7 @@ fun compile-program-memoized(worklist :: List<ToCompile>, store :: Store<ModuleR
           else: hash({AL.compile-provides(loadable.provides).to-ugly-source(); deps})
           end
         r = module-result(loadable, names, interface-key)
-        store.put(key, r)
+        store.put(uri, key, r)
         r
     end
     modules.set-now(uri, result.loadable)
