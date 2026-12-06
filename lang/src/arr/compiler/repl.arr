@@ -14,6 +14,16 @@ import file("./compile-lib.arr") as CL
 import file("./type-structs.arr") as TS
 import file("./ast-util.arr") as AU
 
+fun once<a>(thunk :: (-> a)) -> (-> a):
+  var value = none
+  lam() block:
+    when is-none(value):
+      value := some(thunk())
+    end
+    value.value
+  end
+end
+
 fun make-provide-for-repl(p :: A.Program):
   cases(A.Program) p:
     | s-program(l, _use, _, _, existing-provides, imports, body) =>
@@ -120,15 +130,8 @@ fun make-repl<a>(
     current-interaction := current-interaction + 1
     this-interaction = current-interaction
     uri = "interactions://" + num-to-string(this-interaction)
-    var ast = nothing
-    fun get-ast() block:
-      when ast == nothing block:
-        interactions = get-interactions()
-        parsed = P.surface-parse(interactions, uri)
-        ast := make-provide-for-repl(parsed)
-      end
-      ast
-    end
+    get-source = once(get-interactions)
+    get-ast = once(lam(): make-provide-for-repl(P.surface-parse(get-source(), uri)) end)
     globals-now = globals
     {
       method get-uncached(self): none end,
@@ -136,6 +139,7 @@ fun make-repl<a>(
       method get-modified-time(self): 0 end,
       method get-options(self, options): options end,
       method get-native-modules(self): [list:] end,
+      method get-source(self): get-source() end,
       method get-module(self): CL.pyret-ast(get-ast()) end,
       method get-extra-imports(self): CS.extra-imports(empty) end,
       method get-dependencies(self):
@@ -153,21 +157,15 @@ fun make-repl<a>(
   end
 
   fun make-definitions-locator(get-defs, shadow globals):
-    var ast = nothing
-    fun get-ast() block:
-      when ast == nothing block:
-        initial-definitions = get-defs()
-        parsed = P.surface-parse(initial-definitions, "definitions://")
-        ast := make-provide-for-repl(parsed)
-      end
-      ast
-    end
+    get-source = once(get-defs)
+    get-ast = once(lam(): make-provide-for-repl(P.surface-parse(get-source(), "definitions://")) end)
     {
       method get-uncached(self): none end,
       method needs-compile(self, provs): true end,
       method get-modified-time(self): 0 end,
       method get-options(self, options): options end,
       method get-native-modules(self): [list:] end,
+      method get-source(self): get-source() end,
       method get-module(self): CL.pyret-ast(get-ast()) end,
       method get-extra-imports(self): CS.standard-imports end,
       method get-dependencies(self):

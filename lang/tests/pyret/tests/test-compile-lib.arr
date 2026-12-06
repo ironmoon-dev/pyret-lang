@@ -39,7 +39,8 @@ check "Worklist generation (simple)":
   fun string-to-locator(name :: String):
     {
       method needs-compile(self, provs): true end,
-      method get-module(self): CL.pyret-string(modules.get-value-now(name)) end,
+      method get-source(self): modules.get-value-now(name) end,
+      method get-module(self): CL.pyret-string(self.get-source()) end,
       method get-extra-imports(self): CM.minimal-imports end,
       method get-modified-time(self): 0 end,
       method get-options(self, options): options end,
@@ -103,6 +104,7 @@ check "Worklist generation (DAG)":
   fun string-to-locator(name :: String):
     {
       method needs-compile(self, provs): not(cresults.has-key-now(name)) end,
+      method get-source(self): modules.get-value-now(name) end,
       method get-module(self) block:
         count = if retrievals.has-key-now(name): retrievals.get-value-now(name) else: 0 end
         retrievals.set-now(name, count + 1)
@@ -169,7 +171,8 @@ check "Worklist generation (Cycle)":
   fun string-to-locator(name :: String):
     {
       method needs-compile(self, provs): true end,
-      method get-module(self): CL.pyret-string(modules.get-value-now(name)) end,
+      method get-source(self): modules.get-value-now(name) end,
+      method get-module(self): CL.pyret-string(self.get-source()) end,
       method get-extra-imports(self): CM.minimal-imports end,
       method get-modified-time(self): 0 end,
       method get-options(self, options): options end,
@@ -231,7 +234,8 @@ check "Multiple includes":
   fun string-to-locator(name :: String):
     {
       method needs-compile(self, provs): true end,
-      method get-module(self): CL.pyret-string(modules.get-value-now(name)) end,
+      method get-source(self): modules.get-value-now(name) end,
+      method get-module(self): CL.pyret-string(self.get-source()) end,
       method get-extra-imports(self): CM.standard-imports end,
       method get-modified-time(self): 0 end,
       method get-options(self, options): options end,

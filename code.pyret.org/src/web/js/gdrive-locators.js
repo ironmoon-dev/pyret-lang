@@ -76,6 +76,15 @@ define("cpo/gdrive-locators", [], function() {
 
           var contentsP = file.getContents();
 
+          function getSource(self) {
+            return runtime.pauseStack(function(restarter) {
+              contentsP.fail(function(failure) {
+                restarter.error(runtime.ffi.makeMessageException(contentRequestFailure(failure)));
+              });
+              contentsP.then(function(pyretString) { restarter.resume(pyretString); });
+            });
+          }
+
           function getModule(self) {
             return runtime.pauseStack(function(getModRestart) {
               contentsP.fail(function(failure) {
@@ -138,6 +147,7 @@ define("cpo/gdrive-locators", [], function() {
             "get-options": m1(getOptions),
             "get-native-modules": m0(getNativeModules),
             "needs-compile": m1(needsCompile),
+            "get-source": m0(getSource),
             "get-module": m0(getModule),
             "get-dependencies": m0(getDependencies),
             "get-provides": m0(getProvides),
@@ -204,6 +214,8 @@ define("cpo/gdrive-locators", [], function() {
 
           function needsCompile() { return true; }
 
+          function getSource(self) { return contents; }
+
           function getModule(self) {
             if(ast) { return ast; }
             else {
@@ -264,6 +276,7 @@ define("cpo/gdrive-locators", [], function() {
             "get-options": m1(getOptions),
             "get-native-modules": m0(getNativeModules),
             "needs-compile": m1(needsCompile),
+            "get-source": m0(getSource),
             "get-module": m0(getModule),
             "get-dependencies": m0(getDependencies),
             "get-provides": m0(getProvides),
@@ -379,6 +392,8 @@ define("cpo/gdrive-locators", [], function() {
 
           function needsCompile() { return false; }
 
+          function getSource(self) { return mod.contents; }
+
           function getModule(self) {
             runtime.ffi.throwMessageException("Cannot get-module of js import");
           }
@@ -442,6 +457,7 @@ define("cpo/gdrive-locators", [], function() {
 
           restarter.resume(runtime.makeObject({
             "needs-compile": m1(needsCompile),
+            "get-source": m0(getSource),
             "get-module": m0(getModule),
             "get-dependencies": m0(getDependencies),
             "get-provides": m0(getProvides),

@@ -109,6 +109,12 @@ fun file-get-cached(basedir, uri, name, cache-type):
     method get-options(self, options):
       options.{ checks: "none" }
     end,
+    method get-source(_):
+      cases(CachedType) cache-type:
+        | split => raw.get-raw-compiled() + Filesystem.read-file-string(module-path + ".js")
+        | single-file => raw.get-raw-compiled()
+      end
+    end,
     method get-module(_):
       raise("Should never fetch source for builtin module " + static-path)
     end,

@@ -90,6 +90,8 @@ type Locator = {
   # Pre-compile (skippable if get-compile returns something)
   get-module :: ( -> PyretCode),
 
+  get-source :: ( -> String),
+
   # Pre-compile (had better be known with no other help)
   get-dependencies :: ( -> List<CS.Dependency>),
 
@@ -124,7 +126,8 @@ fun string-locator(uri :: URI, s :: String):
     method needs-compile(self, _): true end,
     method get-modified-time(self): 0 end,
     method get-options(self, options): options end,
-    method get-module(self): pyret-string(s) end,
+    method get-source(self): s end,
+    method get-module(self): pyret-string(self.get-source()) end,
     method get-native-modules(self): [list:] end,
     method get-dependencies(self): get-standard-dependencies(pyret-string(s), uri) end,
     method get-extra-imports(self): CS.standard-imports end,
