@@ -519,26 +519,29 @@ connection.onReferences(async (params) => {
 
 const documents = new TextDocuments(TextDocument);
 
-interface RenameSites {
-  origin: Range;
-  name: string;
-  locations: Location[];
+interface PyretEdit {
+  location: PyretLocation;
+  old: string;
+  new: string;
 }
 
-function parseRename(msg: any): RenameSites | ResponseError | null {
+interface Renaming {
+  origin: Range;
+  edits: { location: Location; old: string; new: string }[];
+}
+
+function parseRename(msg: any): Renaming | ResponseError | null {
   if (msg.type === "rename-success") {
     return {
       origin: toLocation(msg.origin).range,
-      name: msg.name,
-      locations: parseLocations("rename-success")(msg) ?? [],
+      edits: (msg.edits as PyretEdit[]).map((e) => ({ location: toLocation(e.location), old: e.old, new: e.new })),
     };
   }
   return msg.type === "rename-failure" ? new ResponseError(LSPErrorCodes.RequestFailed, msg.reason) : null;
 }
 
-// Every site of the name is edited, so each must be the name as written: a generated name such as is-circle has
-// no text of its own to replace.
-async function renameSites(params: TextDocumentPositionParams): Promise<RenameSites | ResponseError | null> {
+// Each edit replaces the text it names, so the editor must hold that text where the server found it.
+async function renaming(params: TextDocumentPositionParams, newName?: string): Promise<Renaming | ResponseError | null> {
   const portFile = getSocketPath();
   const doc = documents.get(params.textDocument.uri);
   if (!fs.existsSync(portFile) || !doc) {
@@ -551,32 +554,35 @@ async function renameSites(params: TextDocumentPositionParams): Promise<RenameSi
     portFile,
     "rename",
     uriToFilePath(params.textDocument.uri),
-    pyretCursor(params.textDocument.uri, params.position),
+    { ...pyretCursor(params.textDocument.uri, params.position), "new-name": newName },
     parseRename,
   );
   if (found === null || found instanceof ResponseError) {
     return found;
   }
-  const unwritten = found.locations.filter(
-    (loc) => loc.uri !== doc.uri || doc.getText(loc.range) !== found.name,
+  const unwritten = found.edits.filter(
+    (e) => e.location.uri !== doc.uri || doc.getText(e.location.range) !== e.old,
   );
   return unwritten.length > 0
-    ? new ResponseError(LSPErrorCodes.RequestFailed, `${found.name} is not written as a name at every site, so it can't be renamed`)
+    ? new ResponseError(
+        LSPErrorCodes.RequestFailed,
+        `${doc.getText(found.origin)} is not written as a name at every site, so it can't be renamed`,
+      )
     : found;
 }
 
 connection.onPrepareRename(async (params) => {
-  const found = await renameSites(params);
-  return found === null || found instanceof ResponseError ? found : { range: found.origin, placeholder: found.name };
+  const found = await renaming(params);
+  return found === null || found instanceof ResponseError ? found : found.origin;
 });
 
 connection.onRenameRequest(async (params): Promise<WorkspaceEdit | ResponseError | null> => {
-  const found = await renameSites(params);
+  const found = await renaming(params, params.newName);
   if (found === null || found instanceof ResponseError) {
     return found;
   }
   return {
-    changes: { [params.textDocument.uri]: found.locations.map((loc) => TextEdit.replace(loc.range, params.newName)) },
+    changes: { [params.textDocument.uri]: found.edits.map((e) => TextEdit.replace(e.location.range, e.new)) },
   };
 });
 

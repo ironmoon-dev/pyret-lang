@@ -6,6 +6,7 @@
 //   #   ^ definition -> @f @g            textDocument/definition here answers exactly @f and @g
 //   #   ^ rename newName=h -> @f @self   other request parameters are key=value
 //   #   ^ rename newName=Num -> refused  the server answers with an error
+//   #   ^ rename newName=is-h -> @f=h    an edit that writes other text than newName shows it
 //   #   ^ origin -> @f                   the range of the name textDocument/definition was asked from
 //
 // `@self` is the marker's own range, and `nothing` an empty answer.
@@ -90,21 +91,20 @@ function markers(text: string): Marker[] {
 
 const show = (r: Range) => `${r.start.line}:${r.start.character}-${r.end.line}:${r.end.character}`;
 
-// The ranges an answer names, each with its document's URI where that isn't the fixture's.
-function answered(answer: unknown, uri: string): string[] {
+// The ranges an answer names, each with its document's URI where that isn't the fixture's, and each edit's text where that
+// isn't the new name.
+function answered(answer: unknown, uri: string, newName?: string): string[] {
   const at = (u: string, r: Range) => (u === uri ? show(r) : `${u} ${show(r)}`);
   if (answer === null || answer === undefined) return [];
   if (typeof answer === "object" && "items" in answer && Array.isArray(answer.items)) {
     return (answer.items as Diagnostic[]).map((d) => show(d.range));
   }
   if (WorkspaceEdit.is(answer)) {
-    return Object.entries(answer.changes ?? {}).flatMap(([u, edits]) => edits.map((e) => at(u, e.range)));
+    const text = (t: string) => (t === newName ? "" : `=${t}`);
+    return Object.entries(answer.changes ?? {}).flatMap(([u, edits]) => edits.map((e) => at(u, e.range) + text(e.newText)));
   }
   const items: unknown[] = Array.isArray(answer) ? answer : [answer];
   return items.map((item) => {
-    if (typeof item === "object" && item !== null && "placeholder" in item && "range" in item && Range.is(item.range)) {
-      return show(item.range);
-    }
     if (LocationLink.is(item)) return at(item.targetUri, item.targetSelectionRange);
     if (Location.is(item)) return at(item.uri, item.range);
     if (Range.is(item)) return show(item);
@@ -115,7 +115,11 @@ function answered(answer: unknown, uri: string): string[] {
 function expectedAnswer(request: Request, named: Map<string, Range>): Answer {
   if (request.expected.kind === "refused") return request.expected;
   const range = (n: string) => (n === "@self" ? request.range : named.get(n) ?? assert.fail(`no range is called ${n}`));
-  return { kind: "ranges", ranges: request.expected.names.map((n) => show(range(n))).sort() };
+  const shown = (n: string) => {
+    const [name, text] = n.split("=");
+    return show(range(name)) + (text === undefined ? "" : `=${text}`);
+  };
+  return { kind: "ranges", ranges: request.expected.names.map(shown).sort() };
 }
 
 const server = spawn(process.execPath, [serverScript, "--stdio"], { stdio: ["pipe", "pipe", "inherit"] });
@@ -158,7 +162,7 @@ for (const file of readdirSync(fixtures).filter((f) => f.endsWith(".arr"))) {
         const view = views[m.method] ?? { method: m.method, read: (answer: unknown) => answer };
         const params = { textDocument: { uri }, position: m.range.start, ...defaults[view.method], ...m.params };
         const got: Answer = await connection.sendRequest(`textDocument/${view.method}`, params).then(
-          (answer) => ({ kind: "ranges", ranges: answered(view.read(answer), uri).sort() }),
+          (answer) => ({ kind: "ranges", ranges: answered(view.read(answer), uri, m.params.newName).sort() }),
           () => ({ kind: "refused" }),
         );
         assert.deepEqual(got, expectedAnswer(m, named));

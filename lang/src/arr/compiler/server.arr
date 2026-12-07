@@ -300,12 +300,13 @@ fun query-response(query, result, err) -> J.JSON:
               err("rename: " + error-str + "\n")
               J.j-obj([SD.string-dict: "type", J.j-str("rename-failure"), "reason", J.j-str(error-str)])
             | right(found) =>
-              {name; locs} = found.answer
               J.j-obj([SD.string-dict:
                 "type", J.j-str("rename-success"),
                 "origin", location-json(found.origin),
-                "name", J.j-str(name),
-                "locations", locations-json(locs)
+                "edits", J.j-arr(for map(e from found.answer):
+                  J.j-obj([SD.string-dict:
+                    "location", location-json(e.at), "old", J.j-str(e.old-text), "new", J.j-str(e.new-text)])
+                end)
               ])
           end
         | query == "document-symbols" then:
@@ -359,7 +360,7 @@ fun on-query(pyret-dir, cache, query, compile-opts, query-opts, send-message) bl
       | query == "find-all-references" then:
         Q.references(names, point())
       | query == "rename" then:
-        Q.rename-sites(names, point())
+        Q.rename(names, point(), query-opts.get("new-name"))
       | query == "document-symbols" then:
         Q.document-symbols(names)
       | query == "check" then:

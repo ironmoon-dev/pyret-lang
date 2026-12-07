@@ -90,18 +90,87 @@ fun references(names :: Option<CS.NameResolution>, point :: S.Srcloc)
   end)
 end
 
-fun rename-sites(names :: Option<CS.NameResolution>, point :: S.Srcloc)
-  -> E.Either<String, AtName<{String; List<S.Srcloc>}>>:
-  doc: "The name under the cursor and every site of it: its binders and its uses, all in this module."
-  at-name(names, point, lam(_, index, atom):
+type Edit = { at :: S.Srcloc, old-text :: String, new-text :: String }
+
+fun rename(names :: Option<CS.NameResolution>, point :: S.Srcloc, new-name :: Option<String>)
+  -> E.Either<String, AtName<List<Edit>>>:
+  doc: ```
+       The edits renaming the name under the cursor: every site of it in this
+       module, and every use of a checker derived from it (is-Shape, from
+       Shape). A derived name is renamed through the name it comes from.
+       Without a new name, the edits rename the name to itself, which checks
+       that it can be renamed.
+       ```
+  at-name(names, point, lam(named-result, index, atom):
+    name = atom.toname()
+    to = new-name.or-else(name)
     cases(Option) index.definitions.get(atom.key()):
-      | none => E.left(atom.toname() + " is defined in another module")
+      | none => E.left(name + " is defined in another module")
       | some(binders) =>
-        if binders.any(_.synthetic): E.left(atom.toname() + " is made by the compiler from another name")
-        else: E.right({atom.toname(); index.sites-of(atom)})
+        if binders.all(lam(l): not(l.synthetic) end): renaming(named-result, index, atom, to)
+        else if binders.all(_.synthetic):
+          cases(Option) base-of(index, binders):
+            | none => E.left(name + " is made by the compiler, not written in this module")
+            | some(base) =>
+              cases(Option) checked-name(to):
+                | none =>
+                  E.left(name + " is derived from " + base.toname() + ", so its new name must be "
+                      + A.make-checker-name("<name>"))
+                | some(base-to) => renaming(named-result, index, base, base-to)
+              end
+          end
+        else: E.left(name + " is made by the compiler from another name")
         end
     end
   end)
+end
+
+fun renaming(named-result :: CS.NameResolution, index :: NI.NameIndex, base :: A.Name, to :: String)
+  -> E.Either<String, List<Edit>>:
+  doc: ```
+       The edits renaming base to `to`: its own sites, and the uses of the
+       checkers derived from it. A variant is refused, as the cases branches
+       that name it have no sites.
+       ```
+  derived = derived-keys(index, base)
+  old = base.toname()
+  if is-some(named-result.env.bindings.get-now(base.key())) and is-link(derived):
+    E.left(old + " is a variant, and the cases branches that name it can't be renamed yet")
+  else:
+    checker-uses = for fold(uses from empty, k from derived): uses + index.written.get(k).or-else(empty) end
+    own = for map(l from index.sites-of(base)): { at: l, old-text: old, new-text: to } end
+    checkers = for map(l from checker-uses):
+      { at: l, old-text: A.make-checker-name(old), new-text: A.make-checker-name(to) }
+    end
+    E.right(own + checkers)
+  end
+end
+
+fun derived-keys(index :: NI.NameIndex, base :: A.Name) -> List<String>:
+  doc: ```
+       The keys of the names the compiler defines at a written binder of base:
+       a data type's or a variant's checker, is-Shape or is-circle.
+       ```
+  marks = index.definitions.get-value(base.key()).map(_.as-synthetic())
+  for filter(k from index.definitions.keys-list()):
+    (k <> base.key()) and index.definitions.get-value(k).any(marks.member(_))
+  end
+end
+
+fun base-of(index :: NI.NameIndex, derived :: List<S.Srcloc>) -> Option<A.Name>:
+  doc: "The name written where a derived name is defined: circle, for is-circle."
+  sites = derived.map(index.site-at(_)).filter(is-some).map(_.value)
+  sites.find(lam(s): derived.member(s.l.as-synthetic()) end).and-then(_.atom)
+end
+
+fun checked-name(checker :: String) -> Option<String>:
+  doc: "The name whose checker is named `checker`, if there is one."
+  prefix = string-length(A.make-checker-name(""))
+  if string-length(checker) <= prefix: none
+  else:
+    name = string-substring(checker, prefix, string-length(checker))
+    if A.make-checker-name(name) == checker: some(name) else: none end
+  end
 end
 
 fun document-symbols(names :: Option<CS.NameResolution>)
