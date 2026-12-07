@@ -102,6 +102,9 @@ function answered(answer: unknown, uri: string): string[] {
   }
   const items: unknown[] = Array.isArray(answer) ? answer : [answer];
   return items.map((item) => {
+    if (typeof item === "object" && item !== null && "placeholder" in item && "range" in item && Range.is(item.range)) {
+      return show(item.range);
+    }
     if (LocationLink.is(item)) return at(item.targetUri, item.targetSelectionRange);
     if (Location.is(item)) return at(item.uri, item.range);
     if (Range.is(item)) return show(item);
@@ -123,7 +126,7 @@ const connection = createProtocolConnection(
 
 before(async () => {
   connection.listen();
-  const capabilities = { textDocument: { definition: { linkSupport: true } } };
+  const capabilities = { textDocument: { definition: { linkSupport: true }, rename: { prepareSupport: true } } };
   await connection.sendRequest("initialize", { processId: process.pid, rootUri: null, capabilities });
   await connection.sendNotification("initialized", {});
 });
@@ -163,3 +166,13 @@ for (const file of readdirSync(fixtures).filter((f) => f.endsWith(".arr"))) {
     }
   });
 }
+
+// The server compiles the file on disk, so a rename found there could miss a use that is only in the editor.
+test("a rename is refused while the document has unsaved changes", async () => {
+  const program = path.join(fixtures, "shadow.arr");
+  const uri = "file://" + program;
+  const text = readFileSync(program, "utf8") + "x + 1\n";
+  await connection.sendNotification("textDocument/didChange", { textDocument: { uri, version: 2 }, contentChanges: [{ text }] });
+  const rename = { textDocument: { uri }, position: { line: 0, character: 0 }, newName: "z" };
+  await assert.rejects(connection.sendRequest("textDocument/rename", rename));
+});

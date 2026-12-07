@@ -16,6 +16,7 @@ import {
   SymbolInformation,
   SymbolKind,
   TextDocuments,
+  TextDocumentPositionParams,
   TextDocumentSyncKind,
 } from "vscode-languageserver";
 import { TextDocument } from "vscode-languageserver-textdocument";
@@ -40,7 +41,7 @@ const compilerPath = path.join(
 let pyretServerProcess: childProcess.ChildProcess | null = null;
 
 // What the client said it supports, in its initialize request.
-let clientSupports = { definitionLinks: false };
+let clientSupports = { definitionLinks: false, prepareRename: false };
 
 function getSocketPath(): string {
   const name = "parley-lsp-" + os.userInfo().username;
@@ -120,14 +121,17 @@ function shutdownPyretServer(portFile: string): void {
 }
 
 connection.onInitialize(async (params) => {
-  clientSupports = { definitionLinks: params.capabilities.textDocument?.definition?.linkSupport ?? false };
+  clientSupports = {
+    definitionLinks: params.capabilities.textDocument?.definition?.linkSupport ?? false,
+    prepareRename: params.capabilities.textDocument?.rename?.prepareSupport ?? false,
+  };
   // NOTE(lsp): Register new LSP capabilities here (e.g. hoverProvider: true)
   const capabilities: ServerCapabilities = {
     textDocumentSync: TextDocumentSyncKind.Incremental,
     definitionProvider: true,
     hoverProvider: true,
     referencesProvider: true,
-    renameProvider: true,
+    renameProvider: clientSupports.prepareRename ? { prepareProvider: true } : true,
     documentSymbolProvider: true,
     diagnosticProvider: {
       interFileDependencies: false,
@@ -516,24 +520,32 @@ connection.onReferences(async (params) => {
 const documents = new TextDocuments(TextDocument);
 
 interface RenameSites {
+  origin: Range;
   name: string;
   locations: Location[];
 }
 
 function parseRename(msg: any): RenameSites | ResponseError | null {
   if (msg.type === "rename-success") {
-    return { name: msg.name, locations: parseLocations("rename-success")(msg) ?? [] };
+    return {
+      origin: toLocation(msg.origin).range,
+      name: msg.name,
+      locations: parseLocations("rename-success")(msg) ?? [],
+    };
   }
   return msg.type === "rename-failure" ? new ResponseError(LSPErrorCodes.RequestFailed, msg.reason) : null;
 }
 
 // Every site of the name is edited, so each must be the name as written: a generated name such as is-circle has
 // no text of its own to replace.
-connection.onRenameRequest(async (params): Promise<WorkspaceEdit | ResponseError | null> => {
+async function renameSites(params: TextDocumentPositionParams): Promise<RenameSites | ResponseError | null> {
   const portFile = getSocketPath();
   const doc = documents.get(params.textDocument.uri);
   if (!fs.existsSync(portFile) || !doc) {
     return null;
+  }
+  if (!onDisk(doc)) {
+    return new ResponseError(LSPErrorCodes.RequestFailed, "Save the file before renaming: the server reads it from disk");
   }
   const found = await sendQueryRequest(
     portFile,
@@ -548,11 +560,23 @@ connection.onRenameRequest(async (params): Promise<WorkspaceEdit | ResponseError
   const unwritten = found.locations.filter(
     (loc) => loc.uri !== doc.uri || doc.getText(loc.range) !== found.name,
   );
-  if (unwritten.length > 0) {
-    return new ResponseError(LSPErrorCodes.RequestFailed, `${found.name} is not written as a name at every site, so it can't be renamed`);
+  return unwritten.length > 0
+    ? new ResponseError(LSPErrorCodes.RequestFailed, `${found.name} is not written as a name at every site, so it can't be renamed`)
+    : found;
+}
+
+connection.onPrepareRename(async (params) => {
+  const found = await renameSites(params);
+  return found === null || found instanceof ResponseError ? found : { range: found.origin, placeholder: found.name };
+});
+
+connection.onRenameRequest(async (params): Promise<WorkspaceEdit | ResponseError | null> => {
+  const found = await renameSites(params);
+  if (found === null || found instanceof ResponseError) {
+    return found;
   }
   return {
-    changes: { [doc.uri]: found.locations.map((loc) => TextEdit.replace(loc.range, params.newName)) },
+    changes: { [params.textDocument.uri]: found.locations.map((loc) => TextEdit.replace(loc.range, params.newName)) },
   };
 });
 
@@ -560,6 +584,11 @@ connection.onRenameRequest(async (params): Promise<WorkspaceEdit | ResponseError
 // textDocument/diagnostic on didChange (before auto-save writes to disk), so
 // we defer compilation until the saved version matches the current version.
 const savedVersions = new Map<string, number>();
+
+// Whether the document as the server reads it, from disk, is the editor's.
+function onDisk(doc: TextDocument): boolean {
+  return doc.version === (savedVersions.get(doc.uri) ?? doc.version);
+}
 
 documents.onDidOpen((e) => {
   savedVersions.set(e.document.uri, e.document.version ?? 0);
@@ -582,8 +611,7 @@ connection.languages.diagnostics.on(async (params) => {
   // If the document has unsaved changes, the on-disk content is stale.
   // Return empty now; onDidSave will call refresh() once the file is saved.
   const doc = documents.get(fileUri);
-  const savedVersion = savedVersions.get(fileUri) ?? doc?.version;
-  if (doc && doc.version !== savedVersion) {
+  if (doc && !onDisk(doc)) {
     return { kind: DocumentDiagnosticReportKind.Full, items: [] };
   }
   const filePath = uriToFilePath(fileUri)

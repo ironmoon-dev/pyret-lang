@@ -43,5 +43,6 @@ is-circle(square(1))
 # <- definition -> @circle
 # <- references -> @self
 # <- rename newName=is-round -> refused
+# <- prepareRename -> refused
 # <- @is-circle
 #  ^ origin -> @is-circle
