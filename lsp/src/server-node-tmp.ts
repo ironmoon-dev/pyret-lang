@@ -543,12 +543,8 @@ function parseRename(msg: any): Renaming | ResponseError | null {
 // Each edit replaces the text it names, so the editor must hold that text where the server found it.
 async function renaming(params: TextDocumentPositionParams, newName?: string): Promise<Renaming | ResponseError | null> {
   const portFile = getSocketPath();
-  const doc = documents.get(params.textDocument.uri);
-  if (!fs.existsSync(portFile) || !doc) {
+  if (!fs.existsSync(portFile)) {
     return null;
-  }
-  if (!onDisk(doc)) {
-    return new ResponseError(LSPErrorCodes.RequestFailed, "Save the file before renaming: the server reads it from disk");
   }
   const found = await sendQueryRequest(
     portFile,
@@ -557,11 +553,15 @@ async function renaming(params: TextDocumentPositionParams, newName?: string): P
     { ...pyretCursor(params.textDocument.uri, params.position), "new-name": newName },
     parseRename,
   );
-  if (found === null || found instanceof ResponseError) {
+  const doc = documents.get(params.textDocument.uri);
+  if (found === null || found instanceof ResponseError || !doc) {
     return found;
   }
+  if (!onDisk(doc)) {
+    return new ResponseError(LSPErrorCodes.RequestFailed, "Save the file before renaming: the server reads it from disk");
+  }
   const unwritten = found.edits.filter(
-    (e) => e.location.uri !== doc.uri || doc.getText(e.location.range) !== e.old,
+    (e) => !sameFile(e.location.uri, doc.uri) || doc.getText(e.location.range) !== e.old,
   );
   return unwritten.length > 0
     ? new ResponseError(
@@ -586,22 +586,28 @@ connection.onRenameRequest(async (params): Promise<WorkspaceEdit | ResponseError
   };
 });
 
-// Track the document version at last save per URI. VS Code triggers
-// textDocument/diagnostic on didChange (before auto-save writes to disk), so
-// we defer compilation until the saved version matches the current version.
-const savedVersions = new Map<string, number>();
-
-// Whether the document as the server reads it, from disk, is the editor's.
+// The server compiles the file on disk, so its answers hold for the editor's text only when that is the file's.
 function onDisk(doc: TextDocument): boolean {
-  return doc.version === (savedVersions.get(doc.uri) ?? doc.version);
+  try {
+    return fs.readFileSync(uriToFilePath(doc.uri), "utf8") === doc.getText();
+  } catch {
+    return false;
+  }
 }
 
-documents.onDidOpen((e) => {
-  savedVersions.set(e.document.uri, e.document.version ?? 0);
-});
+// Pyret names a module by its real path; an editor may reach the same file through a symlink.
+function sameFile(a: string, b: string): boolean {
+  const real = (uri: string) => {
+    try {
+      return fs.realpathSync(uriToFilePath(uri));
+    } catch {
+      return uriToFilePath(uri);
+    }
+  };
+  return real(a) === real(b);
+}
 
-documents.onDidSave((e) => {
-  savedVersions.set(e.document.uri, e.document.version ?? 0);
+documents.onDidSave(() => {
   // Tell VS Code to re-request diagnostics now that the file is on disk.
   connection.languages.diagnostics.refresh();
 });

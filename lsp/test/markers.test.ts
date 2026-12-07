@@ -20,6 +20,7 @@ import {
   Diagnostic,
   Location,
   LocationLink,
+  LSPErrorCodes,
   Range,
   StreamMessageReader,
   StreamMessageWriter,
@@ -112,6 +113,13 @@ function answered(answer: unknown, uri: string, newName?: string): string[] {
   });
 }
 
+// A refusal is the server declining the request; any other error, such as an unknown method or a crash, is shown.
+function refusal(error: { code: number; message: string }): Answer {
+  return error.code === LSPErrorCodes.RequestFailed
+    ? { kind: "refused" }
+    : { kind: "ranges", ranges: [`error ${error.code}: ${error.message}`] };
+}
+
 function expectedAnswer(request: Request, named: Map<string, Range>): Answer {
   if (request.expected.kind === "refused") return request.expected;
   const range = (n: string) => (n === "@self" ? request.range : named.get(n) ?? assert.fail(`no range is called ${n}`));
@@ -163,7 +171,7 @@ for (const file of readdirSync(fixtures).filter((f) => f.endsWith(".arr"))) {
         const params = { textDocument: { uri }, position: m.range.start, ...defaults[view.method], ...m.params };
         const got: Answer = await connection.sendRequest(`textDocument/${view.method}`, params).then(
           (answer) => ({ kind: "ranges", ranges: answered(view.read(answer), uri, m.params.newName).sort() }),
-          () => ({ kind: "refused" }),
+          (error) => refusal(error),
         );
         assert.deepEqual(got, expectedAnswer(m, named));
       });
@@ -178,5 +186,6 @@ test("a rename is refused while the document has unsaved changes", async () => {
   const text = readFileSync(program, "utf8") + "x + 1\n";
   await connection.sendNotification("textDocument/didChange", { textDocument: { uri, version: 2 }, contentChanges: [{ text }] });
   const rename = { textDocument: { uri }, position: { line: 0, character: 0 }, newName: "z" };
-  await assert.rejects(connection.sendRequest("textDocument/rename", rename));
+  const refused = (error: unknown) => refusal(error as { code: number; message: string }).kind === "refused";
+  await assert.rejects(connection.sendRequest("textDocument/rename", rename), refused);
 });
