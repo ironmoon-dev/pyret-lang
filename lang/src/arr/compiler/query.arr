@@ -11,20 +11,28 @@ import render-error-display as RED
 import file("compile-structs.arr") as CS
 import file("name-index.arr") as NI
 
+type AtName<a> = { origin :: S.Srcloc, answer :: a }
+
 fun at-name<a>(names :: Option<CS.NameResolution>, point :: S.Srcloc,
-    answer :: (CS.NameResolution, NI.NameIndex, A.Name -> E.Either<String, a>)) -> E.Either<String, a>:
+    answer :: (CS.NameResolution, NI.NameIndex, A.Name -> E.Either<String, a>)) -> E.Either<String, AtName<a>>:
+  doc: "The answer about the name under the cursor, with the site of the name it was asked from."
   cases(Option) names:
     | none => E.left("Resolved AST not available")
     | some(named-result) =>
       index = named-result.name-index()
-      cases(Option) index.atom-at(point):
+      cases(Option) index.site-at(point):
         | none => E.left("Did not select a name")
-        | some(atom) => answer(named-result, index, atom)
+        | some(site) =>
+          cases(E.Either) answer(named-result, index, site.atom):
+            | left(reason) => E.left(reason)
+            | right(found) => E.right({ origin: site.l, answer: found })
+          end
       end
   end
 end
 
-fun jump-to-def(names :: Option<CS.NameResolution>, point :: S.Srcloc) -> E.Either<String, List<S.Srcloc>>:
+fun jump-to-def(names :: Option<CS.NameResolution>, point :: S.Srcloc)
+  -> E.Either<String, AtName<List<S.Srcloc>>>:
   doc: ```
        Every binding site of the name under the cursor: a contracted function's
        contract name and its own name. A name from another module, imported or
@@ -66,7 +74,7 @@ end
 
 type HoverResult = { name :: String, docstring :: String, ann :: A.Ann }
 
-fun hover(names :: Option<CS.NameResolution>, point :: S.Srcloc) -> E.Either<String, HoverResult>:
+fun hover(names :: Option<CS.NameResolution>, point :: S.Srcloc) -> E.Either<String, AtName<HoverResult>>:
   at-name(names, point, lam(named-result, _, atom):
     cases(Option) named-result.env.bindings.get-now(atom.key()):
       | none => E.left("No value identifier binding found")
@@ -75,14 +83,15 @@ fun hover(names :: Option<CS.NameResolution>, point :: S.Srcloc) -> E.Either<Str
   end)
 end
 
-fun references(names :: Option<CS.NameResolution>, point :: S.Srcloc) -> E.Either<String, List<S.Srcloc>>:
+fun references(names :: Option<CS.NameResolution>, point :: S.Srcloc)
+  -> E.Either<String, AtName<List<S.Srcloc>>>:
   at-name(names, point, lam(_, index, atom):
     E.right(index.sites-of(atom))
   end)
 end
 
 fun rename-sites(names :: Option<CS.NameResolution>, point :: S.Srcloc)
-  -> E.Either<String, {String; List<S.Srcloc>}>:
+  -> E.Either<String, AtName<{String; List<S.Srcloc>}>>:
   doc: "The name under the cursor and every site of it: its binders and its uses, all in this module."
   at-name(names, point, lam(_, index, atom):
     cases(Option) index.definitions.get(atom.key()):

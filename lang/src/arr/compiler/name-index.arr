@@ -16,9 +16,9 @@ data NameIndex:
       written :: SD.StringDict<List<A.Loc>>,
       definitions :: SD.StringDict<List<A.Loc>>)
 sharing:
-  method atom-at(self, point :: S.Srcloc) -> Option<A.Name>:
+  method site-at(self, point :: S.Srcloc) -> Option<NameSite>:
     doc: ```
-         The atom of the site holding point, its end included, as a cursor
+         The site holding point, its end included, as a cursor
          just after a name is on it; where one site ends and the next starts,
          the next.
          ```
@@ -35,7 +35,7 @@ sharing:
     if i < 0: none
     else:
       site = raw-array-get(self.sites, i)
-      if site.l.contains(point): some(site.atom) else: none end
+      if site.l.contains(point): some(site) else: none end
     end
   end,
   method sites-of(self, atom :: A.Name) -> List<A.Loc>:

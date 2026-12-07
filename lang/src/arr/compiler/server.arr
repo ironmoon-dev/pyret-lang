@@ -199,16 +199,18 @@ fun check-result(diagnostics) -> J.JSON:
     "diagnostics", J.j-arr(diagnostics.map(lam(d): serialize-diagnostic(d.{0}, d.{1}) end))])
 end
 
+fun location-json(l :: SL.Srcloc) -> J.JSON:
+  J.j-obj([SD.string-dict:
+    "uri", J.j-str(l.source),
+    "start-line", J.j-num(l.start-line),
+    "start-column", J.j-num(l.start-column),
+    "end-line", J.j-num(l.end-line),
+    "end-column", J.j-num(l.end-column)
+  ])
+end
+
 fun locations-json(locs :: List<SL.Srcloc>) -> J.JSON:
-  J.j-arr(for map(l from locs):
-    J.j-obj([SD.string-dict:
-      "uri", J.j-str(l.source),
-      "start-line", J.j-num(l.start-line),
-      "start-column", J.j-num(l.start-column),
-      "end-line", J.j-num(l.end-line),
-      "end-column", J.j-num(l.end-column)
-    ])
-  end)
+  J.j-arr(locs.map(location-json))
 end
 
 fun cursor(source :: String, query-opts) -> SL.Srcloc:
@@ -253,10 +255,11 @@ fun query-response(query, result, err) -> J.JSON:
             | left(error-str) =>
               err("jump-to-def: no result (errors: " + error-str + ")\n")
               failure(query)
-            | right(locs) =>
+            | right(found) =>
               J.j-obj([SD.string-dict:
                 "type", J.j-str("jump-to-def-success"),
-                "locations", locations-json(locs)
+                "origin", location-json(found.origin),
+                "locations", locations-json(found.answer)
               ])
           end
         | query == "hover" then:
@@ -264,7 +267,8 @@ fun query-response(query, result, err) -> J.JSON:
             | left(error-str) =>
               err("hover: no result (errors: " + error-str + ")\n")
               failure(query)
-            | right(hover-info) =>
+            | right(found) =>
+              hover-info = found.answer
               ann-json = if A.is-a-blank(hover-info.ann):
                 J.j-null
               else:
@@ -272,6 +276,7 @@ fun query-response(query, result, err) -> J.JSON:
               end
               J.j-obj([SD.string-dict:
                 "type", J.j-str("hover-success"),
+                "origin", location-json(found.origin),
                 "name", J.j-str(hover-info.name),
                 "ann", ann-json,
                 "doc", J.j-str(hover-info.docstring),
@@ -282,10 +287,11 @@ fun query-response(query, result, err) -> J.JSON:
             | left(error-str) =>
               err("find-all-references: no result (errors: " + error-str + ")\n")
               failure(query)
-            | right(locs) =>
+            | right(found) =>
               J.j-obj([SD.string-dict:
                 "type", J.j-str("find-all-references-success"),
-                "locations", locations-json(locs)
+                "origin", location-json(found.origin),
+                "locations", locations-json(found.answer)
               ])
           end
         | query == "rename" then:
@@ -294,9 +300,10 @@ fun query-response(query, result, err) -> J.JSON:
               err("rename: " + error-str + "\n")
               J.j-obj([SD.string-dict: "type", J.j-str("rename-failure"), "reason", J.j-str(error-str)])
             | right(found) =>
-              {name; locs} = found
+              {name; locs} = found.answer
               J.j-obj([SD.string-dict:
                 "type", J.j-str("rename-success"),
+                "origin", location-json(found.origin),
                 "name", J.j-str(name),
                 "locations", locations-json(locs)
               ])

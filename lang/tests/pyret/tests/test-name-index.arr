@@ -21,6 +21,7 @@ print-use = at(1, 12, 12, 17, 17)
 x-use = at(1, 18, 18, 19, 19)
 foo-use = at(2, 0, 25, 3, 28)
 fun pt(line, col, char): S.srcloc("t", line, col, char, line, col, char, false) end
+fun atom-at(index :: NI.NameIndex, point :: S.Srcloc) -> Option<A.Name>: index.site-at(point).and-then(_.atom) end
 sites = [list:
   NI.binding-site(foo-bind, foo),
   NI.binding-site(x-bind, x),
@@ -30,21 +31,21 @@ sites = [list:
 
 check "a point finds the site holding it, its end included":
   index = NI.make-name-index(sites)
-  index.atom-at(pt(1, 4, 4)) is some(foo)
-  index.atom-at(pt(1, 7, 7)) is some(foo)
-  index.atom-at(pt(1, 8, 8)) is some(x)
-  index.atom-at(pt(1, 15, 15)) is some(print-global)
-  index.atom-at(pt(1, 18, 18)) is some(x)
-  index.atom-at(pt(2, 1, 26)) is some(foo)
+  atom-at(index, pt(1, 4, 4)) is some(foo)
+  atom-at(index, pt(1, 7, 7)) is some(foo)
+  atom-at(index, pt(1, 8, 8)) is some(x)
+  atom-at(index, pt(1, 15, 15)) is some(print-global)
+  atom-at(index, pt(1, 18, 18)) is some(x)
+  atom-at(index, pt(2, 1, 26)) is some(foo)
 end
 
 check "a point outside every site finds nothing":
   index = NI.make-name-index(sites)
-  index.atom-at(pt(1, 0, 0)) is none
-  index.atom-at(pt(1, 10, 10)) is none
-  index.atom-at(pt(1, 22, 22)) is none
-  index.atom-at(pt(3, 0, 32)) is none
-  NI.empty-index.atom-at(pt(1, 0, 0)) is none
+  atom-at(index, pt(1, 0, 0)) is none
+  atom-at(index, pt(1, 10, 10)) is none
+  atom-at(index, pt(1, 22, 22)) is none
+  atom-at(index, pt(3, 0, 32)) is none
+  atom-at(NI.empty-index, pt(1, 0, 0)) is none
 end
 
 check "definitions hold each atom's binding sites in source order, synthetic ones included":
@@ -59,7 +60,7 @@ check "definitions hold each atom's binding sites in source order, synthetic one
       NI.binding-site(foo-bind.as-synthetic(), is-foo)])
   more.definitions.get(foo.key()) is some([list: contract-name, foo-bind])
   more.definitions.get(is-foo.key()) is some([list: foo-bind.as-synthetic()])
-  more.atom-at(pt(1, 5, 5)) is some(foo)
+  atom-at(more, pt(1, 5, 5)) is some(foo)
 end
 
 check "repeated sites count once; synthetic sites and sites without a srcloc stay out of the lookup":
@@ -87,7 +88,7 @@ fun random-apart-sites() -> List<NI.NameSite>:
   end.reverse()
 end
 
-check "atom-at is the last site starting at or before the point, if it holds the point":
+check "site-at is the last site starting at or before the point, if it holds the point":
   num-random-seed(1307)
   wrong = for L.filter-map(i from range(0, 200)):
     given = random-apart-sites()
@@ -96,10 +97,10 @@ check "atom-at is the last site starting at or before the point, if it holds the
       holding = given.filter(lam(s): (s.l.start-char <= p) and (p <= s.l.end-char) end)
       cases(List) holding.reverse():
         | empty => none
-        | link(s, _) => some(s.atom)
+        | link(s, _) => some(s)
       end
     end
-    points = range(0, 70).filter(lam(p): index.atom-at(pt(1, p, p)) <> spec(p) end)
+    points = range(0, 70).filter(lam(p): index.site-at(pt(1, p, p)) <> spec(p) end)
     if is-empty(points): none else: some({given; points}) end
   end
   wrong is empty
@@ -118,11 +119,11 @@ fun point-in(lines :: List<String>, line :: Number, col :: Number) -> S.Srcloc:
 end
 
 fun name-at(index :: NI.NameIndex, point :: S.Srcloc) -> Option<String>:
-  index.atom-at(point).and-then(_.toname())
+  atom-at(index, point).and-then(_.toname())
 end
 
 fun spans-of-name-at(index :: NI.NameIndex, point :: S.Srcloc) -> List<{Number; Number; Number}>:
-  index.sites-of(index.atom-at(point).value)
+  index.sites-of(atom-at(index, point).value)
     .map(lam(l): {l.start-line; l.start-column; l.end-column} end)
 end
 
@@ -197,7 +198,7 @@ check "a variant's derived name is a use where written and synthetic where defin
   index = resolved-index(prog)
   name-at(index, point-in(prog, 2, 4)) is some("circle")
   name-at(index, point-in(prog, 4, 0)) is some("is-circle")
-  is-circle = index.atom-at(point-in(prog, 4, 0)).value
+  is-circle = atom-at(index, point-in(prog, 4, 0)).value
   index.sites-of(is-circle).map(lam(l): {l.start-line; l.start-column} end) is [list: {4; 0}]
   index.definitions.get-value(is-circle.key()).map(lam(l): {l.start-line; l.start-column; l.synthetic} end)
     is [list: {2; 4; true}]

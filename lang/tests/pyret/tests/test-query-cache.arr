@@ -32,7 +32,7 @@ fun definition-line(cache, line :: Number, col :: Number) -> Number:
   lines = string-split-all(FS.read-file-string(main), "\n")
   offset = for fold(n from col, l from lines.take(line - 1)): n + string-length(l) + 1 end
   point = S.srcloc(main, line, col, offset, line, col, offset, false)
-  Q.jump-to-def(query(cache).last().names, point).v.first.start-line
+  Q.jump-to-def(query(cache).last().names, point).v.answer.first.start-line
 end
 
 fun counting-puts<a>(store :: CL.Store<a>, counted :: (-> Nothing)) -> CL.Store<a>:

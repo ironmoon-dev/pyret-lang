@@ -5,8 +5,10 @@ import {
   DiagnosticSeverity,
   DocumentDiagnosticReportKind,
   Location,
+  LocationLink,
   LSPErrorCodes,
   Position,
+  Range,
   ResponseError,
   TextEdit,
   WorkspaceEdit,
@@ -36,6 +38,9 @@ const compilerPath = path.join(
   "pyret.jarr",
 );
 let pyretServerProcess: childProcess.ChildProcess | null = null;
+
+// What the client said it supports, in its initialize request.
+let clientSupports = { definitionLinks: false };
 
 function getSocketPath(): string {
   const name = "parley-lsp-" + os.userInfo().username;
@@ -114,7 +119,8 @@ function shutdownPyretServer(portFile: string): void {
   }
 }
 
-connection.onInitialize(async (_params) => {
+connection.onInitialize(async (params) => {
+  clientSupports = { definitionLinks: params.capabilities.textDocument?.definition?.linkSupport ?? false };
   // NOTE(lsp): Register new LSP capabilities here (e.g. hoverProvider: true)
   const capabilities: ServerCapabilities = {
     textDocumentSync: TextDocumentSyncKind.Incremental,
@@ -274,19 +280,26 @@ interface PyretLocation {
   "end-column": number;
 }
 
+function toLocation(loc: PyretLocation): Location {
+  return Location.create(
+    loc.uri,
+    pyretLocToRange(loc["start-line"], loc["start-column"], loc["end-line"], loc["end-column"]),
+  );
+}
+
 function parseLocations(successType: string): (msg: any) => Location[] | null {
-  return (msg) =>
-    msg.type === successType
-      ? (msg.locations as PyretLocation[]).map((loc) => ({
-          uri: loc.uri,
-          range: pyretLocToRange(
-            loc["start-line"],
-            loc["start-column"],
-            loc["end-line"],
-            loc["end-column"],
-          ),
-        }))
-      : null;
+  return (msg) => (msg.type === successType ? (msg.locations as PyretLocation[]).map(toLocation) : null);
+}
+
+interface Jump {
+  origin: Range;
+  targets: Location[];
+}
+
+function parseJump(msg: any): Jump | null {
+  return msg.type === "jump-to-def-success"
+    ? { origin: toLocation(msg.origin).range, targets: (msg.locations as PyretLocation[]).map(toLocation) }
+    : null;
 }
 
 interface DocumentSymbolItem {
@@ -403,16 +416,17 @@ connection.onDefinition(async (params) => {
   const filePath = uriToFilePath(params.textDocument.uri);
 
   try {
-    const result = await sendQueryRequest(
+    const jump = await sendQueryRequest(
       portFile,
       "jump-to-def",
       filePath,
       pyretCursor(params.textDocument.uri, params.position),
-      parseLocations("jump-to-def-success"),
+      parseJump,
     );
-    if (!result) return null;
-
-    return result;
+    if (!jump) return null;
+    return clientSupports.definitionLinks
+      ? jump.targets.map((t) => LocationLink.create(t.uri, t.range, t.range, jump.origin))
+      : jump.targets;
   } catch (err) {
     connection.console.error(`jump-to-def error: ${err}`);
     return null;
@@ -420,6 +434,7 @@ connection.onDefinition(async (params) => {
 });
 
 interface HoverResult {
+  origin: Range;
   name: string;
   ann: string;
   doc: string;
@@ -427,7 +442,7 @@ interface HoverResult {
 
 function parseHover(msg: any): HoverResult | null {
   if (msg.type === "hover-success") {
-    return { name: msg.name, ann: msg.ann, doc: msg.doc };
+    return { origin: toLocation(msg.origin).range, name: msg.name, ann: msg.ann, doc: msg.doc };
   }
   return null;
 }
@@ -469,6 +484,7 @@ connection.onHover(async (params) => {
         kind: "markdown",
         value: parts.join("\n\n"),
       },
+      range: result.origin,
     };
   } catch (err) {
     connection.console.error(`hover error: ${err}`);
