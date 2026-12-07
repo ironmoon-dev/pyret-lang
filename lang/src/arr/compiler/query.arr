@@ -40,23 +40,20 @@ fun jump-to-def(names :: Option<CS.NameResolution>, point :: S.Srcloc)
        ```
   at-name(names, point, lam(named-result, index, atom):
     origin = origin-of(named-result.env, atom)
-    elsewhere = cases(Option) origin:
-      | some(o) => if o.new-definition: none else: some(o) end
+    defined = cases(Option) origin:
+      | some(o) => definition-site(o)
       | none => none
     end
-    cases(Option) elsewhere:
-      | some(o) => definition-site(o)
-      | none =>
-        cases(Option) index.definitions.get(atom.key()):
-          | some(locs) => E.right(locs)
-          | none =>
-            cases(Option) origin:
-              | some(o) => definition-site(o)
-              | none => E.left("No binding found for " + atom.toname())
-            end
-        end
+    imported = if origin.and-then(_.new-definition).or-else(true): none else: defined end
+    cases(Option) first-some([list: imported, index.definitions.get(atom.key()), defined]):
+      | some(locs) => E.right(locs)
+      | none => E.left("No source location for " + atom.toname())
     end
   end)
+end
+
+fun first-some<a>(options :: List<Option<a>>) -> Option<a>:
+  options.foldr(lam(o, rest): if is-some(o): o else: rest end end, none)
 end
 
 fun origin-of(env, atom :: A.Name) -> Option<CS.BindOrigin>:
@@ -66,10 +63,8 @@ fun origin-of(env, atom :: A.Name) -> Option<CS.BindOrigin>:
   end
 end
 
-fun definition-site(o :: CS.BindOrigin) -> E.Either<String, List<S.Srcloc>>:
-  if S.is-srcloc(o.definition-bind-site): E.right([list: o.definition-bind-site])
-  else: E.left("Definition is a builtin with no source location")
-  end
+fun definition-site(o :: CS.BindOrigin) -> Option<List<S.Srcloc>>:
+  if S.is-srcloc(o.definition-bind-site): some([list: o.definition-bind-site]) else: none end
 end
 
 type HoverResult = { name :: String, docstring :: String, ann :: A.Ann }
@@ -104,23 +99,27 @@ fun rename(names :: Option<CS.NameResolution>, point :: S.Srcloc, new-name :: Op
   at-name(names, point, lam(named-result, index, atom):
     name = atom.toname()
     to = new-name.or-else(name)
-    cases(Option) index.definitions.get(atom.key()):
-      | none => E.left(name + " is defined in another module")
-      | some(binders) =>
-        if binders.all(lam(l): not(l.synthetic) end): renaming(named-result, index, atom, to)
-        else if binders.all(_.synthetic):
-          cases(Option) base-of(index, binders):
-            | none => E.left(name + " is made by the compiler, not written in this module")
-            | some(base) =>
-              cases(Option) checked-name(to):
-                | none =>
-                  E.left(name + " is derived from " + base.toname() + ", so its new name must be "
-                      + A.make-checker-name("<name>"))
-                | some(base-to) => renaming(named-result, index, base, base-to)
-              end
+    if not(origin-of(named-result.env, atom).and-then(_.new-definition).or-else(false)):
+      E.left(name + " is defined in another module")
+    else:
+      cases(Option) index.definitions.get(atom.key()):
+        | none => E.left(name + " has no binding site in this module")
+        | some(binders) =>
+          if binders.all(lam(l): not(l.synthetic) end): renaming(named-result, index, atom, to)
+          else if binders.all(_.synthetic):
+            cases(Option) base-of(index, binders):
+              | none => E.left(name + " is made by the compiler, not written in this module")
+              | some(base) =>
+                cases(Option) checked-name(to):
+                  | none =>
+                    E.left(name + " is derived from " + base.toname() + ", so its new name must be "
+                        + A.make-checker-name("<name>"))
+                  | some(base-to) => renaming(named-result, index, base, base-to)
+                end
+            end
+          else: E.left(name + " is made by the compiler from another name")
           end
-        else: E.left(name + " is made by the compiler from another name")
-        end
+      end
     end
   end)
 end
@@ -136,6 +135,8 @@ fun renaming(named-result :: CS.NameResolution, index :: NI.NameIndex, base :: A
   old = base.toname()
   if is-some(named-result.env.bindings.get-now(base.key())) and is-link(derived):
     E.left(old + " is a variant, and the cases branches that name it can't be renamed yet")
+  else if is-field(named-result.ast, base):
+    E.left(old + " is a field, and the uses that read it (." + old + ") have no sites to rename")
   else:
     checker-uses = for fold(uses from empty, k from derived): uses + index.written.get(k).or-else(empty) end
     own = for map(l from index.sites-of(base)): { at: l, old-text: old, new-text: to } end
@@ -155,6 +156,18 @@ fun derived-keys(index :: NI.NameIndex, base :: A.Name) -> List<String>:
   for filter(k from index.definitions.keys-list()):
     (k <> base.key()) and index.definitions.get-value(k).any(marks.member(_))
   end
+end
+
+fun is-field(ast :: A.Program, atom :: A.Name) -> Boolean block:
+  doc: "Whether atom is a data variant's field, which is read by name (`.radius`) at no site."
+  var found = false
+  ast.visit(A.default-iter-visitor.{
+    method s-variant-member(self, l, typ, bind) block:
+      when A.is-s-bind(bind) and (bind.id == atom): found := true end
+      true
+    end
+  })
+  found
 end
 
 fun base-of(index :: NI.NameIndex, derived :: List<S.Srcloc>) -> Option<A.Name>:

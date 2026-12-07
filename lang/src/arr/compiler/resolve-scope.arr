@@ -1362,7 +1362,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
               | none => 
                 for each(k from datatypes.keys-list-now().sort()):
                   data-expr = datatypes.get-value-now(k)
-                  expand-data-spec(val-env, type-env, A.s-module-ref(l, [list: A.s-name(l, data-expr.name)], none), pre-path, hidden, hidden-todo)
+                  expand-data-spec(val-env, type-env, A.s-module-ref(l, [list: A.s-name(l.as-synthetic(), data-expr.name)], none), pre-path, hidden, hidden-todo)
                 end
               | some(remote-uri) =>
                 datatyps-from-module = initial-env.provides-by-uri-value(remote-uri).data-definitions
@@ -1388,6 +1388,7 @@ fun resolve-names(p :: A.Program, thismodule-uri :: String, initial-env :: C.Com
                     data-checker-vb = val-env.get-value(data-checker-name)
                     maybe-add(provided-values, data-checker-name, {l; none; data-checker-vb.atom})
                     data-alias-tb = type-env.get-value(data-expr.name)
+                    add-site(NI.use-site(path.first.l, data-alias-tb.atom))
                     maybe-add(provided-types, data-expr.name, {l; none; data-alias-tb.atom})
                     for each(v from data-expr.variants) block:
                       variant-vb = val-env.get-value(v.name)

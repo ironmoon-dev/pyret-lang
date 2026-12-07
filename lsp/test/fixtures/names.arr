@@ -5,6 +5,7 @@ data Shape:
   | circle(radius :: Number)
 #   ^^^^^^ @circle
 #          ^^^^^^ references -> @self
+#          ^^^^^^ rename newName=r -> refused
 #                    ^^^^^^ rename newName=Num -> refused
 #   ^^^^^^ rename newName=ring -> refused
   | square(side :: Number)
