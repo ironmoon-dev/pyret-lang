@@ -887,7 +887,7 @@ export function compileFunBody(
         jExpr(jAssign(elidedFrames, jDot(jId(firstArg), 'elidedFrames')))
       )
         .append(CL.map_list_n((i: number, arg: N.ABind) =>
-          jExpr(jAssign(jsIdOf(arg.id), jBracket(jDot(jId(firstArg), 'args'), jNum(i)))) as J.JStmt, 0, args))
+          jExpr(jAssign(jsIdOf(arg.id), jBracket(jDot(jId(firstArg), 'args'), jNum(i)))) as J.JStmt, 0, noRealArgs ? [] : args))
         .append(CL.map_list_n((i: number, v: A.Name) =>
           jExpr(jAssign(v, jBracket(jDot(jId(firstArg), 'vars'), jNum(i)))) as J.JStmt, 0, vars)));
 
