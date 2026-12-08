@@ -20,7 +20,8 @@ sharing:
     doc: ```
          The site holding point, its end included, as a cursor
          just after a name is on it; where one site ends and the next starts,
-         the next.
+         the next. It compares positions only, so it answers for an index
+         of one file.
          ```
     fun last-starting-by(lo, hi):
       if lo >= hi: lo - 1
@@ -46,9 +47,10 @@ end
 
 fun make-name-index(sites :: List<NameSite>) -> NameIndex:
   doc: ```
-       The lookup holds each site at a written srcloc once, in source order,
-       and raises if two of them overlap. Definitions hold the locs of every
-       binding site at a srcloc, synthetic ones included.
+       The lookup holds each site at a written srcloc once, by file and in
+       source order within it (a program spliced from others has several),
+       and raises if two in one file overlap. Definitions hold the locs of
+       every binding site at a srcloc, synthetic ones included.
        ```
   located = in-source-order(sites.filter(lam(s): S.is-srcloc(s.l) end))
   lookup = for fold(acc from empty, s from located.filter(lam(s): not(s.l.synthetic) end)):
@@ -56,7 +58,7 @@ fun make-name-index(sites :: List<NameSite>) -> NameIndex:
       | empty => [list: s]
       | link(last, _) =>
         if same-site(last, s): acc
-        else if s.l.before(last.l.at-end()): raise(overlapping-sites(last, s))
+        else if loc-before(s.l, last.l.at-end()): raise(overlapping-sites(last, s))
         else: link(s, acc)
         end
     end
@@ -70,10 +72,16 @@ end
 
 fun in-source-order(sites :: List<NameSite>) -> List<NameSite>:
   doc: ```
-       A merge sort by start. List.sort-by pivots on its first element, so on
+       A merge sort by file and start. List.sort-by pivots on its first element, so on
        sites recorded in (reverse) source order it is quadratic.
        ```
-  sites.stable-sort-by(lam(a, b): a.l.before(b.l) end, lam(a, b): a.l.start-char == b.l.start-char end)
+  sites.stable-sort-by(lam(a, b): loc-before(a.l, b.l) end,
+    lam(a, b): (a.l.source == b.l.source) and (a.l.start-char == b.l.start-char) end)
+end
+
+fun loc-before(a :: S.Srcloc, b :: S.Srcloc) -> Boolean:
+  doc: "Source order across files: by file, then by start (Srcloc's before compares starts only)."
+  if (a.source == b.source): a.before(b) else: a.source < b.source end
 end
 
 fun locs-by-atom(sites :: List<NameSite>) -> SD.StringDict<List<A.Loc>>:

@@ -79,6 +79,13 @@ check "overlapping written sites raise":
     raises-satisfies NI.is-overlapping-sites
 end
 
+check "sites in different files at the same chars don't overlap":
+  fun loc-in(file): S.srcloc(file, 1, 0, 0, 1, 5, 5, false) end
+  index = NI.make-name-index([list: NI.use-site(loc-in("b"), x), NI.use-site(loc-in("a"), foo)])
+  index.sites-of(foo) is [list: loc-in("a")]
+  index.sites-of(x) is [list: loc-in("b")]
+end
+
 fun random-apart-sites() -> List<NI.NameSite>:
   doc: "Sites in source order, each starting at or after the previous one's end."
   for fold(acc from empty, i from range(0, 12)):
